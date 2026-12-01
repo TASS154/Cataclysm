@@ -9,6 +9,7 @@ src/systems/
     index.js        nome, títulos e ligação com os arquivos abaixo
     lore.js         seções da lore
     rules.js        seções das regras e termos destacados
+    sheet.js        ficha: atributos, recursos (barras) e valores derivados
   exemplo/          pacote mínimo para copiar
     index.js
 ```
@@ -55,18 +56,87 @@ export default {
 
 Todo campo, menos `id`, é opcional: o que faltar recebe um valor padrão.
 
+## Ficha (`sheet`)
+
+Define atributos, barras de recurso e valores calculados da ficha de personagem. A interface da ficha, o descanso, a regeneração por turno, o overheat, os efeitos com dreno e o level-up (máximos por nível) leem estes dados; nenhum deles conhece nomes de atributo ou de barra do Cataclysm.
+
+```js
+sheet: {
+  attributes: [
+    // key: chave salva em sheet.stats; label: texto exibido (padrão: KEY em maiúsculas)
+    // core: true = atributo principal (lista do "atributo inicial" e do ritual de level-up)
+    { key: "for", label: "FOR", core: true },
+    { key: "des", label: "DES", core: true },
+    { key: "int", label: "INT", core: true },
+  ],
+  resources: [
+    {
+      key: "hp",              // chave salva em sheet.bars (use "hp" para a vida: o combate aplica dano nela)
+      label: "PV",            // texto da barra
+      color: "bar-red",       // bar-red | bar-blue | bar-orange | bar-purple | bar-yellow | bar-cyan
+      maxKey: "maxHp",        // onde o máximo é salvo (padrão: "max" + Key)
+      // máximo padrão, quando a ficha não tem valor salvo — use UM dos três:
+      perLevel: 100,          //   nível × 100 (e o level-up atualiza o máximo)
+      defaultMax: (sheet) => 10, //  função livre
+      fixedMax: 100,          //   máximo fixo, não editável
+      maxEditable: true,      // o jogador pode editar o máximo (padrão: true, exceto com fixedMax)
+      aliases: ["pv"],        // outros nomes aceitos em custos e drenos de efeitos
+      restOnRest: true,       // descanso curto/longo e Air Break recuperam esta barra
+      turnRegenPerLevel: 5,   // regenera nível × 5 no início do turno
+      overheat: "pv",         // chave de overheat: a barra fica travada ao zerar até recuperar metade
+      overheatLabel: "PV",    // texto no aviso de overheat
+    },
+  ],
+  derived: [
+    // valores calculados exibidos abaixo dos atributos; stat(k) já soma os modos ativos
+    {
+      key: "defesa",
+      label: "Defesa",
+      compute: (sheet, stat) => 10 + stat("des"),
+      explain: (sheet, stat) => `10 + DES = 10 + ${stat("des")}`, // opcional: fórmula exibida
+      modKey: "defesaMod",    // opcional: campo numérico extra salvo na ficha (ex.: armadura)
+      modLabel: "Mod.",
+    },
+  ],
+  // opcional: converte atributos de um formato antigo; retorne null se a ficha já está no formato atual
+  migrateLegacyStats: (stats) => null,
+  // valores de uma ficha nova (atributos começam em 0)
+  newSheet: { level: 1, bars: { hp: 10, maxHp: 10 } },
+}
+```
+
+Compatibilidade: as chaves (`key`, `maxKey`) são as mesmas gravadas no Firestore e nos JSON exportados, então fichas antigas do Cataclysm abrem sem conversão. No histórico de level-up o máximo anterior fica em `<maxKey>Before` (ex.: `maxInataBefore`), como antes.
+
 ## O que já está no pacote e o que ainda não está
 
-Esta é a **base** da modularização. Já vêm do pacote:
+Já vêm do pacote:
 
 - nome do sistema (título da aba, "Novidades do …", texto de importação de fichas);
 - página de regras (título, subtítulo, seções e destaques);
-- página de lore (título, subtítulo e seções).
+- página de lore (título, subtítulo e seções);
+- **ficha (etapa 2):** atributos e rótulos, atributos principais, migração de fichas antigas, barras de recurso (rótulo, cor, máximo, edição), CA e outros valores derivados, overheat, regeneração por turno, descanso curto/longo, máximos por nível no level-up e drenos de efeitos.
 
 Ainda estão fixos no código, previstos para as próximas etapas:
 
-- atributos, perícias, PV/PE e fórmulas da ficha (`src/components/CharacterSheet.jsx`, `src/utils/rampageRules.js`);
-- inventário, habilidades e subida de nível (`Inventory.jsx`, `AbilityCard.jsx`, `LevelUpRitual.jsx`);
+- perícias: o app não tem perícias separadas hoje; quando houver, entram em `sheet.skills`;
+- custos de habilidade (tipo inata/magia/arte → barra PE/Éter/Vigor) em `AbilityCard.jsx` e `CharacterSheet.jsx`, e `MAGIC_FIELDS` em `rampageRules.js`;
+- level-up: dados de PV (d12 por nível + ΔFIS), 3 pontos livres, nível 10 de "ficha em campanha" (`rampageRules.js`, `LevelUpRitual.jsx`);
+- rolagens: críticos 1/2/19/20, Air Break (múltiplo de 7), ferimentos 25/50/75% e dicas (`critEffect`, `isAirBreak`, `woundTier`, `tipText`);
+- foco (Inspiração/Certeza) e as regras de descanso longo em `App.jsx`;
+- raios do Kaka (`userPersonalizations.js`, gasta PE fixo);
+- inventário e habilidades (`Inventory.jsx`, `AbilityCard.jsx`);
 - efeitos de zona, mapa e rodadas (`src/utils/zoneEffects.js`, `mapAreas.js`, `roundTracker.js`);
 - tema visual (`src/styles/themes.css`) e o changelog (`src/data/changelogData.js`);
 - um seletor de sistema na interface.
+
+## Decisões registradas
+
+### Etapa 2 (ficha), 01/12/2026
+
+- Os dados ficam em `system.sheet`; `src/utils/rampageRules.js` continua exportando `CORE_STATS`, `ALL_STATS`, `STAT_LABELS`, `EMPTY_STATS`, `getBarMaxes` etc., agora calculados a partir do pacote, para não mexer em todos os componentes que já os importavam. Foi acrescentado `RESOURCES`, `getResource`, `resourceMax` e `resourceDefaultMax`.
+- A fórmula da CA (`computeCA`) saiu de `rampageRules.js` e foi para `src/systems/cataclysm/sheet.js`.
+- Comportamento conferido comparando, no navegador, a versão nova de `rampageRules.js` com a versão anterior (do git) em 1.300 fichas aleatórias: migração, máximos, descanso, overheat, regeneração, level-up, desfazer level-up e efeitos deram o mesmo resultado.
+- Duas diferenças mínimas e intencionais: (1) apagar o campo de máximo da Vida grava o PV atual como máximo em vez de 0 (a tela já mostrava o PV atual nesse caso); (2) o botão −/+ da Vida com máximo salvo 0 usa o PV atual como teto, igual ao resto do app.
+- `getBarMaxes` agora devolve todas as barras do pacote (no Cataclysm, inclui `sanity: 100`).
+- Efeitos com dreno aceitam qualquer barra do pacote (antes só hp/PE/Éter/Vigor; no Cataclysm isso passa a incluir Sanidade).
+- O Air Break do painel do mestre recupera as barras com `restOnRest` (no Cataclysm, as mesmas quatro de antes).

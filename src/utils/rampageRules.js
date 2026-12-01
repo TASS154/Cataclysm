@@ -1,19 +1,16 @@
-/** Núcleo mecânico Rampage — fórmulas e migração de ficha. */
+/** Núcleo mecânico — fórmulas e migração de ficha. Os dados vêm de system.sheet (pacote ativo). */
+import { system } from "../systems";
 
-export const CORE_STATS = ["fis", "des", "men", "car"];
-export const SPECIAL_STATS = ["inata", "arteDivina", "magica"];
-export const ALL_STATS = [...CORE_STATS, ...SPECIAL_STATS];
+const SHEET = system.sheet;
 
-export const STAT_LABELS = {
-  fis: "FIS",
-  des: "DES",
-  men: "MEN",
-  car: "CAR",
-  inata: "Inata",
-  arteDivina: "Arte Divina",
-  magica: "Mágica",
-};
+export const CORE_STATS = SHEET.attributes.filter((a) => a.core).map((a) => a.key);
+export const SPECIAL_STATS = SHEET.attributes.filter((a) => !a.core).map((a) => a.key);
+export const ALL_STATS = SHEET.attributes.map((a) => a.key);
+export const STAT_LABELS = Object.fromEntries(SHEET.attributes.map((a) => [a.key, a.label]));
+export const EMPTY_STATS = Object.fromEntries(ALL_STATS.map((k) => [k, 0]));
+export const RESOURCES = SHEET.resources;
 
+/** Campos de magia do Cataclysm (ainda não migrado para o pacote). */
 export const MAGIC_FIELDS = [
   "Manipulação",
   "Invocação",
@@ -23,40 +20,17 @@ export const MAGIC_FIELDS = [
   "Metamagia",
 ];
 
-export const EMPTY_STATS = {
-  fis: 0,
-  des: 0,
-  men: 0,
-  car: 0,
-  inata: 0,
-  arteDivina: 0,
-  magica: 0,
-};
-
-const OLD_STAT_KEYS = ["for", "con", "int", "sab"];
+const clone = (o) => (typeof structuredClone === "function" ? structuredClone(o) : JSON.parse(JSON.stringify(o)));
 
 export function hasLegacyStats(stats = {}) {
-  return OLD_STAT_KEYS.some((k) => stats[k] !== undefined && stats[k] !== null);
+  return SHEET.migrateLegacyStats(stats) !== null;
 }
 
-/** Converte FOR/CON/INT/SAB → FIS/MEN (ceil). Mantém DES/CAR/especiais. */
+/** Converte atributos de formatos antigos (definido pelo pacote) e preenche os que faltam com 0. */
 export function migrateStats(stats = {}) {
-  if (!hasLegacyStats(stats)) {
-    return { ...EMPTY_STATS, ...pickKnownStats(stats) };
-  }
-  const forVal = Number(stats.for) || 0;
-  const conVal = Number(stats.con) || 0;
-  const intVal = Number(stats.int) || 0;
-  const sabVal = Number(stats.sab) || 0;
-  return {
-    fis: stats.fis !== undefined ? Number(stats.fis) || 0 : Math.ceil((forVal + conVal) / 2),
-    des: Number(stats.des) || 0,
-    men: stats.men !== undefined ? Number(stats.men) || 0 : Math.ceil((intVal + sabVal) / 2),
-    car: Number(stats.car) || 0,
-    inata: Number(stats.inata) || 0,
-    arteDivina: Number(stats.arteDivina) || 0,
-    magica: Number(stats.magica) || 0,
-  };
+  const legacy = SHEET.migrateLegacyStats(stats);
+  if (legacy) return { ...EMPTY_STATS, ...legacy };
+  return { ...EMPTY_STATS, ...pickKnownStats(stats) };
 }
 
 function pickKnownStats(stats) {
@@ -71,90 +45,88 @@ export function floor(n) {
   return Math.floor(Number(n) || 0);
 }
 
-/** CA = floor(1.5×nível + FIS/4 + DES/4) + armorMod */
-export function computeCA(level, fis, des, armorMod = 0) {
-  const lvl = Number(level) || 1;
-  const f = Number(fis) || 0;
-  const d = Number(des) || 0;
-  return floor(1.5 * lvl + f / 4 + d / 4) + (Number(armorMod) || 0);
+/** Recurso pelo nome, chave, apelido (ex.: "pe") ou chave de overheat. */
+export function getResource(name) {
+  return RESOURCES.find((r) => r.key === name || r.overheat === name || (r.aliases || []).includes(name)) || null;
 }
 
+/** Máximo padrão (sem valor salvo na ficha). */
+export function resourceDefaultMax(res, sheet, level = Number(sheet?.level) || 1) {
+  if (res.fixedMax != null) return res.fixedMax;
+  if (typeof res.defaultMax === "function") return Number(res.defaultMax(sheet)) || 0;
+  if (res.perLevel) return level * res.perLevel;
+  return 0;
+}
+
+export function resourceMax(res, sheet) {
+  if (res.fixedMax != null) return res.fixedMax;
+  return Number(sheet?.bars?.[res.maxKey]) || resourceDefaultMax(res, sheet);
+}
+
+/** { [chave do recurso]: máximo } */
 export function getBarMaxes(sheet) {
-  const level = Number(sheet?.level) || 1;
-  const bars = sheet?.bars || {};
-  return {
-    hp: Number(bars.maxHp) || Number(bars.hp) || 0,
-    inata: Number(bars.maxInata) || level * 200,
-    ether: Number(bars.maxEther) || level * 100,
-    vigor: Number(bars.maxVigor) || level * 50,
-  };
+  return Object.fromEntries(RESOURCES.map((r) => [r.key, resourceMax(r, sheet)]));
 }
 
-/** Descanso curto: +floor(atual/2) em cada barra, cap no máx. */
+/** Descanso curto: +floor(atual/2) em cada barra com restOnRest, cap no máx. */
 export function applyShortRestBars(sheet) {
-  const s = structuredClone ? structuredClone(sheet) : JSON.parse(JSON.stringify(sheet));
+  const s = clone(sheet);
   if (!s.bars) s.bars = {};
   const maxes = getBarMaxes(s);
-  for (const key of ["hp", "inata", "ether", "vigor"]) {
-    const cur = Number(s.bars[key]) || 0;
-    s.bars[key] = Math.min(maxes[key], cur + floor(cur / 2));
+  for (const r of RESOURCES.filter((x) => x.restOnRest)) {
+    const cur = Number(s.bars[r.key]) || 0;
+    s.bars[r.key] = Math.min(maxes[r.key], cur + floor(cur / 2));
   }
   return s;
 }
 
+const OVERHEAT_RESOURCES = RESOURCES.filter((r) => r.overheat);
+
 export function clearOverheat(sheet) {
-  const s = { ...sheet, overheat: { pe: false, ether: false, vigor: false } };
-  return s;
+  return { ...sheet, overheat: Object.fromEntries(OVERHEAT_RESOURCES.map((r) => [r.overheat, false])) };
 }
 
 export function normalizeOverheat(sheet) {
   const o = sheet?.overheat || {};
-  return {
-    pe: !!o.pe,
-    ether: !!o.ether,
-    vigor: !!o.vigor,
-  };
+  return Object.fromEntries(OVERHEAT_RESOURCES.map((r) => [r.overheat, !!o[r.overheat]]));
 }
 
 /** Marca Overheat quando barra chega a 0. */
 export function syncOverheatFlags(sheet) {
   const bars = sheet?.bars || {};
   const o = normalizeOverheat(sheet);
-  if ((Number(bars.inata) || 0) <= 0) o.pe = true;
-  if ((Number(bars.ether) || 0) <= 0) o.ether = true;
-  if ((Number(bars.vigor) || 0) <= 0) o.vigor = true;
+  for (const r of OVERHEAT_RESOURCES) {
+    if ((Number(bars[r.key]) || 0) <= 0) o[r.overheat] = true;
+  }
   return { ...sheet, overheat: o };
 }
 
 /** Limpa Overheat se recuperou ≥ metade do máx. */
 export function clearOverheatIfRecovered(sheet) {
-  const maxes = getBarMaxes(sheet);
   const bars = sheet?.bars || {};
   const o = normalizeOverheat(sheet);
-  if (o.pe && (Number(bars.inata) || 0) >= floor(maxes.inata / 2)) o.pe = false;
-  if (o.ether && (Number(bars.ether) || 0) >= floor(maxes.ether / 2)) o.ether = false;
-  if (o.vigor && (Number(bars.vigor) || 0) >= floor(maxes.vigor / 2)) o.vigor = false;
+  for (const r of OVERHEAT_RESOURCES) {
+    if (o[r.overheat] && (Number(bars[r.key]) || 0) >= floor(resourceMax(r, sheet) / 2)) o[r.overheat] = false;
+  }
   return { ...sheet, overheat: o };
 }
 
-/** resource: "pe"|"inata"|"ether"|"vigor" */
+/** resource: chave, apelido ou chave de overheat (ex.: "pe"|"inata"|"ether"|"vigor") */
 export function canSpendResource(sheet, resource) {
-  const o = normalizeOverheat(sheet);
-  const key = resource === "inata" || resource === "pe" ? "pe" : resource;
-  if (key === "pe") return !o.pe;
-  if (key === "ether") return !o.ether;
-  if (key === "vigor") return !o.vigor;
-  return true;
+  const r = getResource(resource);
+  if (!r || !r.overheat) return true;
+  return !normalizeOverheat(sheet)[r.overheat];
 }
 
-/** Regen no início do turno: PE +10×nível, Éter +5×nível. */
+/** Regen no início do turno: turnRegenPerLevel × nível em cada recurso que o define. */
 export function applyTurnRegen(sheet) {
-  let s = structuredClone ? structuredClone(sheet) : JSON.parse(JSON.stringify(sheet));
+  let s = clone(sheet);
   if (!s.bars) s.bars = {};
   const level = Number(s.level) || 1;
   const maxes = getBarMaxes(s);
-  s.bars.inata = Math.min(maxes.inata, (Number(s.bars.inata) || 0) + 10 * level);
-  s.bars.ether = Math.min(maxes.ether, (Number(s.bars.ether) || 0) + 5 * level);
+  for (const r of RESOURCES.filter((x) => x.turnRegenPerLevel)) {
+    s.bars[r.key] = Math.min(maxes[r.key], (Number(s.bars[r.key]) || 0) + r.turnRegenPerLevel * level);
+  }
   s = clearOverheatIfRecovered(s);
   return s;
 }
@@ -223,7 +195,7 @@ export function rollLevelUpDice(fromLevel, toLevel, fisDelta = 0) {
  * @param {{ fisDelta?: number, rolls?: Array<{kind:string,value:number}>, gain?: number }} [opts]
  */
 export function applyLevelUpHp(sheet, fromLevel, toLevel, { fisDelta = 0, rolls: preRolls, gain: preGain } = {}) {
-  const s = structuredClone ? structuredClone(sheet) : JSON.parse(JSON.stringify(sheet));
+  const s = clone(sheet);
   if (!s.bars) s.bars = {};
   const stats = migrateStats(s.stats || {});
   s.stats = stats;
@@ -253,19 +225,19 @@ export function applyLevelUpHp(sheet, fromLevel, toLevel, { fisDelta = 0, rolls:
     diceCount: rolls.length,
     maxHpBefore: oldMax,
     hpBefore: oldHp,
-    maxInataBefore: Number(s.bars.maxInata) || (Number(fromLevel) || 1) * 200,
-    maxEtherBefore: Number(s.bars.maxEther) || (Number(fromLevel) || 1) * 100,
-    maxVigorBefore: Number(s.bars.maxVigor) || (Number(fromLevel) || 1) * 50,
     at: Date.now(),
   };
+  // Máximos por nível: guarda o anterior como "<maxKey>Before" (ex.: maxInataBefore).
+  const perLevelRes = RESOURCES.filter((r) => r.perLevel && r.fixedMax == null);
+  for (const r of perLevelRes) {
+    snapshot[`${r.maxKey}Before`] = Number(s.bars[r.maxKey]) || (Number(fromLevel) || 1) * r.perLevel;
+  }
 
   const newMax = oldMax + gain;
   s.bars.maxHp = newMax;
   s.bars.hp = Math.min(newMax, oldHp + gain);
   s.level = Number(toLevel) || s.level;
-  s.bars.maxInata = (Number(toLevel) || 1) * 200;
-  s.bars.maxEther = (Number(toLevel) || 1) * 100;
-  s.bars.maxVigor = (Number(toLevel) || 1) * 50;
+  for (const r of perLevelRes) s.bars[r.maxKey] = (Number(toLevel) || 1) * r.perLevel;
   return { sheet: s, rolls, gain, fromLevel, toLevel, fisDelta: fisGain, diceCount: rolls.length, snapshot };
 }
 
@@ -296,7 +268,7 @@ export function undoLastLevelUp(sheet) {
     return { ok: false, error: "Não há level-up para desfazer." };
   }
   const last = history[history.length - 1];
-  const s = structuredClone ? structuredClone(sheet) : JSON.parse(JSON.stringify(sheet));
+  const s = clone(sheet);
   if (!s.stats) s.stats = { ...EMPTY_STATS };
   if (!s.bars) s.bars = {};
 
@@ -319,12 +291,10 @@ export function undoLastLevelUp(sheet) {
   } else {
     s.bars.hp = Math.min(Number(s.bars.maxHp) || 0, Math.max(0, (Number(s.bars.hp) || 0) - gain));
   }
-  if (last.maxInataBefore != null) s.bars.maxInata = Number(last.maxInataBefore);
-  else s.bars.maxInata = (Number(s.level) || 1) * 200;
-  if (last.maxEtherBefore != null) s.bars.maxEther = Number(last.maxEtherBefore);
-  else s.bars.maxEther = (Number(s.level) || 1) * 100;
-  if (last.maxVigorBefore != null) s.bars.maxVigor = Number(last.maxVigorBefore);
-  else s.bars.maxVigor = (Number(s.level) || 1) * 50;
+  for (const r of RESOURCES.filter((x) => x.perLevel && x.fixedMax == null)) {
+    const before = last[`${r.maxKey}Before`];
+    s.bars[r.maxKey] = before != null ? Number(before) : (Number(s.level) || 1) * r.perLevel;
+  }
 
   s.levelUpHistory = history.slice(0, -1);
   return { ok: true, sheet: s };
@@ -353,7 +323,7 @@ export function normalizeEffect(effect = {}) {
  * @returns {{ sheet, log: string[] }}
  */
 export function tickEffects(sheet, tickMode) {
-  let s = structuredClone ? structuredClone(sheet) : JSON.parse(JSON.stringify(sheet));
+  let s = clone(sheet);
   if (!s.bars) s.bars = {};
   const log = [];
   const next = [];
@@ -368,8 +338,8 @@ export function tickEffects(sheet, tickMode) {
       log.push(`${ef.name || "Efeito"}: -${ef.damage} PV`);
     }
     if (ef.drainType && ef.drainAmount > 0) {
-      const barKey = ef.drainType === "pe" ? "inata" : ef.drainType;
-      if (["hp", "inata", "ether", "vigor"].includes(barKey)) {
+      const barKey = getResource(ef.drainType)?.key;
+      if (barKey) {
         s.bars[barKey] = Math.max(0, (Number(s.bars[barKey]) || 0) - ef.drainAmount);
         log.push(`${ef.name || "Efeito"}: -${ef.drainAmount} ${barKey}`);
       }

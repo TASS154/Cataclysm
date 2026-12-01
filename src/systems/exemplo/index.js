@@ -28,4 +28,24 @@ export default {
       },
     ],
   },
+  sheet: {
+    attributes: [
+      { key: "for", label: "FOR", core: true },
+      { key: "des", label: "DES", core: true },
+      { key: "int", label: "INT", core: true },
+    ],
+    resources: [
+      // "hp" é a chave que o combate usa para dano; o rótulo pode ser qualquer um.
+      { key: "hp", label: "PV", color: "bar-red", maxKey: "maxHp", defaultMax: () => 10, restOnRest: true },
+    ],
+    derived: [
+      {
+        key: "defesa",
+        label: "Defesa",
+        compute: (sheet, stat) => 10 + stat("des"),
+        explain: (sheet, stat) => `10 + DES = 10 + ${stat("des")}`,
+      },
+    ],
+    newSheet: { level: 1, bars: { hp: 10, maxHp: 10 } },
+  },
 };

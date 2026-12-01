@@ -45,6 +45,7 @@ import {
   undoLastLevelUp,
   needsInitialStatBeforeLevelUp,
   normalizeEffect,
+  RESOURCES,
 } from "./utils/rampageRules";
 import { buildExportPayload } from "./utils/sheetIO";
 import "./RPGPlayerEditor.css";
@@ -54,11 +55,11 @@ import { system } from "./systems";
 const emptySheet = {
   name: "New Character",
   isMain: true,
-  level: 3,
+  level: system.sheet.newSheet.level,
   image: "",
-  bars: { inata: 600, ether: 300, vigor: 150, hp: 20, maxHp: 20, sanity: 100, maxSanity: 100 },
+  bars: { ...system.sheet.newSheet.bars },
   stats: { ...EMPTY_STATS },
-  overheat: { pe: false, ether: false, vigor: false },
+  overheat: clearOverheat({}).overheat,
   characterInfo: {
     class: "",
     race: "",
@@ -127,8 +128,12 @@ function buildUpdatedSheet(found, emptySheet) {
     bars: {
       ...emptySheet.bars,
       ...found.bars,
-      sanity: found.bars?.sanity !== undefined ? found.bars.sanity : emptySheet.bars.sanity,
-      maxSanity: 100
+      ...Object.fromEntries(
+        RESOURCES.filter((r) => r.fixedMax != null).flatMap((r) => [
+          [r.key, found.bars?.[r.key] !== undefined ? found.bars[r.key] : emptySheet.bars[r.key]],
+          [r.maxKey, r.fixedMax],
+        ])
+      ),
     },
     stats: migratedStats,
     overheat: normalizeOverheat(found),
@@ -171,11 +176,9 @@ function getBarMaxes(sheet) {
 function isCharacterHealthyForLongRest(sheet) {
   const maxes = getBarMaxes(sheet);
   const bars = sheet?.bars || {};
-  const hasIncompleteBar =
-    (Number(bars.hp) || 0) < maxes.hp ||
-    (Number(bars.inata) || 0) < maxes.inata ||
-    (Number(bars.ether) || 0) < maxes.ether ||
-    (Number(bars.vigor) || 0) < maxes.vigor;
+  const hasIncompleteBar = RESOURCES.filter((r) => r.restOnRest).some(
+    (r) => (Number(bars[r.key]) || 0) < maxes[r.key]
+  );
   const hasNegativeStates = Array.isArray(sheet?.effects) && sheet.effects.length > 0;
   return !hasIncompleteBar && !hasNegativeStates;
 }
@@ -191,10 +194,9 @@ function applyLongRest(sheet) {
   const healthyBeforeRest = isCharacterHealthyForLongRest(s);
 
   if (!healthyBeforeRest) {
-    s.bars.hp = maxes.hp;
-    s.bars.inata = maxes.inata;
-    s.bars.ether = maxes.ether;
-    s.bars.vigor = maxes.vigor;
+    RESOURCES.filter((r) => r.restOnRest).forEach((r) => {
+      s.bars[r.key] = maxes[r.key];
+    });
     s.effects = [];
     return clearOverheat(s);
   }

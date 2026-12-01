@@ -7,7 +7,11 @@ import {
   STAT_LABELS,
   ALL_STATS,
   CORE_STATS,
-  computeCA,
+  RESOURCES,
+  getResource,
+  resourceMax,
+  resourceDefaultMax,
+  normalizeOverheat,
   canSpendResource,
   syncOverheatFlags,
   clearOverheatIfRecovered,
@@ -20,6 +24,7 @@ import {
   removeRays,
   KAKA_RAY_PE_COST,
 } from "../utils/userPersonalizations";
+import { system } from "../systems";
 import "./CharacterSheet.css";
 
 const MAX_GALLERY_IMAGES = 24;
@@ -448,14 +453,8 @@ export default function CharacterSheet({
   };
 
   const getBarMaxForKey = (barKey, s = sheet) => {
-    const level = Number(s.level) || 1;
-    const bars = s.bars || {};
-    if (barKey === "inata") return bars.maxInata || level * 200;
-    if (barKey === "ether") return bars.maxEther || level * 100;
-    if (barKey === "vigor") return bars.maxVigor || level * 50;
-    if (barKey === "hp") return bars.maxHp ?? bars.hp ?? 100;
-    if (barKey === "sanity") return 100;
-    return 100;
+    const res = getResource(barKey);
+    return res ? resourceMax(res, s) : 100;
   };
 
   const applyBarDelta = (barKey, sign) => {
@@ -855,110 +854,47 @@ export default function CharacterSheet({
                   Enter − última barra
                 </span>
               </div>
-              {[
-                { 
-                  key: "bars.inata", 
-                  label: "PE", 
-                  colorClass: "bar-blue", 
-                  max: sheet.bars?.maxInata || sheet.level * 200,
-                  maxKey: "maxInata",
-                  maxReadonly: true,
-                  defaultMax: () => sheet.level * 200
-                },
-                { 
-                  key: "bars.ether", 
-                  label: "Ether", 
-                  colorClass: "bar-orange", 
-                  max: sheet.bars?.maxEther || sheet.level * 100,
-                  maxKey: "maxEther",
-                  maxReadonly: false,
-                  defaultMax: () => sheet.level * 100
-                },
-                { 
-                  key: "bars.vigor", 
-                  label: "Vigor", 
-                  colorClass: "bar-purple", 
-                  max: sheet.bars?.maxVigor || sheet.level * 50,
-                  maxKey: "maxVigor",
-                  maxReadonly: false,
-                  defaultMax: () => sheet.level * 50
-                },
-                { key: "bars.hp", label: "Vida (HP)", colorClass: "bar-red", max: sheet.bars?.maxHp || sheet.bars?.hp || 100 },
-                { key: "bars.sanity", label: "Sanidade Mental", colorClass: "bar-yellow", max: 100, maxFixed: true },
-              ].map((b) => {
-                const parts = b.key.split(".");
-                const value = sheet[parts[0]]?.[parts[1]] || 0;
-                const max = b.max || 100;
+              {RESOURCES.map((res) => {
+                const parts = ["bars", res.key];
+                const value = sheet.bars?.[res.key] || 0;
+                const shownMax = resourceMax(res, sheet);
+                const max = shownMax || 100;
+                const maxReadonly = !res.maxEditable;
                 return (
-                  <div key={b.key} className="bar-row">
+                  <div key={res.key} className="bar-row">
                     <div className="bar-top">
-                      <div className="bar-label">{b.label}</div>
+                      <div className="bar-label">{res.label}</div>
                       <div className="bar-inputs">
                         <input
                           type="number"
                           value={value}
-                          max={b.max}
+                          max={max}
                           onChange={(e) => {
                             const s = JSON.parse(JSON.stringify(sheet));
-                            s[parts[0]][parts[1]] = e.target.value === "" ? 0 : Number(e.target.value);
+                            if (!s.bars) s.bars = {};
+                            s.bars[res.key] = e.target.value === "" ? 0 : Number(e.target.value);
                             onUpdateSheet(s);
                           }}
                           onBlur={onSave}
                           className="input-number bar-input"
                         />
-                        {(b.key === "bars.inata" || b.key === "bars.ether" || b.key === "bars.vigor") && (
-                          <>
-                            <span className="bar-separator">/</span>
-                            <input
-                              type="number"
-                              value={b.max}
-                              readOnly={b.maxReadonly}
-                              onChange={(e) => {
-                                if (!b.maxReadonly) {
-                                  const s = JSON.parse(JSON.stringify(sheet));
-                                  if (!s.bars) s.bars = {};
-                                  const defaultVal = b.key === "bars.ether" ? s.level * 100 : s.level * 50;
-                                  s.bars[b.maxKey] = e.target.value === "" ? defaultVal : Number(e.target.value);
-                                  onUpdateSheet(s);
-                                }
-                              }}
-                              onBlur={onSave}
-                              className="input-number bar-input"
-                              placeholder="Max"
-                              style={b.maxReadonly ? { opacity: 0.6, cursor: "not-allowed" } : {}}
-                            />
-                          </>
-                        )}
-                        {b.key === "bars.hp" && (
-                          <>
-                            <span className="bar-separator">/</span>
-                            <input
-                              type="number"
-                              value={sheet.bars?.maxHp || sheet.bars?.hp || 0}
-                              onChange={(e) => {
-                                const s = JSON.parse(JSON.stringify(sheet));
-                                if (!s.bars) s.bars = {};
-                                s.bars.maxHp = e.target.value === "" ? 0 : Number(e.target.value);
-                                onUpdateSheet(s);
-                              }}
-                              onBlur={onSave}
-                              className="input-number bar-input"
-                              placeholder="Max"
-                            />
-                          </>
-                        )}
-                        {b.key === "bars.sanity" && (
-                          <>
-                            <span className="bar-separator">/</span>
-                            <input
-                              type="number"
-                              value={100}
-                              readOnly
-                              className="input-number bar-input"
-                              style={{ opacity: 0.6, cursor: "not-allowed" }}
-                            />
-                          </>
-                        )}
+                        <span className="bar-separator">/</span>
+                        <input
+                          type="number"
+                          value={shownMax}
+                          readOnly={maxReadonly}
+                          onChange={(e) => {
+                            if (maxReadonly) return;
+                            const s = JSON.parse(JSON.stringify(sheet));
+                            if (!s.bars) s.bars = {};
+                            s.bars[res.maxKey] = e.target.value === "" ? resourceDefaultMax(res, s) : Number(e.target.value);
+                            onUpdateSheet(s);
+                          }}
+                          onBlur={maxReadonly ? undefined : onSave}
+                          className="input-number bar-input"
+                          placeholder="Max"
+                          style={maxReadonly ? { opacity: 0.6, cursor: "not-allowed" } : {}}
+                        />
                         <div className="bar-delta-actions">
                           <button
                             type="button"
@@ -979,7 +915,7 @@ export default function CharacterSheet({
                         </div>
                       </div>
                     </div>
-                    <div className={`bar-fill ${b.colorClass}`} style={{ width: `${Math.min((value / max) * 100, 100)}%` }}>
+                    <div className={`bar-fill ${res.color}`} style={{ width: `${Math.min((value / max) * 100, 100)}%` }}>
                       <div className="bar-fill-inner" />
                     </div>
                   </div>
@@ -1070,44 +1006,55 @@ export default function CharacterSheet({
                 })}
               </div>
               {(() => {
-                const fis = Number(effectiveStats.fis ?? sheet.stats?.fis) || 0;
-                const des = Number(effectiveStats.des ?? sheet.stats?.des) || 0;
-                const ca = computeCA(sheet.level, fis, des, sheet.caArmorMod);
-                const oh = sheet.overheat || {};
+                const stat = (k) => Number(effectiveStats[k] ?? sheet.stats?.[k]) || 0;
+                const oh = normalizeOverheat(sheet);
+                const hot = RESOURCES.filter((r) => r.overheat && oh[r.overheat]).map((r) => r.overheatLabel || r.label);
+                const derived = system.sheet.derived;
+                const overheatNote = hot.length > 0 && (
+                  <div style={{ fontSize: "12px", color: "#f87171", marginTop: "8px" }}>
+                    Overheat ativo: {hot.join(", ")}
+                  </div>
+                );
                 return (
-              <div className="ca-display" style={{ marginTop: "20px", padding: "12px", background: "rgba(107, 70, 193, 0.15)", borderRadius: "8px", border: "1px solid rgba(107, 70, 193, 0.3)" }}>
+                  <>
+                    {derived.map((d, i) => (
+              <div key={d.key} className="ca-display" style={{ marginTop: "20px", padding: "12px", background: "rgba(107, 70, 193, 0.15)", borderRadius: "8px", border: "1px solid rgba(107, 70, 193, 0.3)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-                  <div style={{ fontWeight: "600", fontSize: "14px" }}>Classe de Armadura (CA)</div>
+                  <div style={{ fontWeight: "600", fontSize: "14px" }}>{d.label}</div>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                     <div style={{ fontSize: "24px", fontWeight: "800", color: "var(--accent-indigo)" }}>
-                      {ca}
+                      {d.compute(sheet, stat)}
                     </div>
-                    <label className="muted" style={{ fontSize: "12px" }}>Mod. armadura</label>
-                    <input
-                      type="number"
-                      className="input-number stat-input"
-                      style={{ width: "56px" }}
-                      value={sheet.caArmorMod ?? ""}
-                      onChange={(e) => {
-                        const s = JSON.parse(JSON.stringify(sheet));
-                        s.caArmorMod = e.target.value === "" ? 0 : Number(e.target.value);
-                        onUpdateSheet(s);
-                      }}
-                      onBlur={onSave}
-                      placeholder="0"
-                    />
+                    {d.modKey && (
+                      <>
+                        <label className="muted" style={{ fontSize: "12px" }}>{d.modLabel || "Mod."}</label>
+                        <input
+                          type="number"
+                          className="input-number stat-input"
+                          style={{ width: "56px" }}
+                          value={sheet[d.modKey] ?? ""}
+                          onChange={(e) => {
+                            const s = JSON.parse(JSON.stringify(sheet));
+                            s[d.modKey] = e.target.value === "" ? 0 : Number(e.target.value);
+                            onUpdateSheet(s);
+                          }}
+                          onBlur={onSave}
+                          placeholder="0"
+                        />
+                      </>
+                    )}
                   </div>
                 </div>
-                <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "4px" }}>
-                  floor(1,5×nível + FIS/4 + DES/4) = floor(1,5×{Number(sheet.level) || 0} + {fis}/4 + {des}/4)
-                  {(Number(sheet.caArmorMod) || 0) !== 0 && ` + armadura ${sheet.caArmorMod >= 0 ? "+" : ""}${sheet.caArmorMod}`}
-                </div>
-                {(oh.pe || oh.ether || oh.vigor) && (
-                  <div style={{ fontSize: "12px", color: "#f87171", marginTop: "8px" }}>
-                    Overheat ativo: {[oh.pe && "PE", oh.ether && "Éter", oh.vigor && "Vigor"].filter(Boolean).join(", ")}
+                {d.explain && (
+                  <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "4px" }}>
+                    {d.explain(sheet, stat)}
                   </div>
                 )}
+                {i === derived.length - 1 && overheatNote}
               </div>
+                    ))}
+                    {derived.length === 0 && overheatNote}
+                  </>
                 );
               })()}
 

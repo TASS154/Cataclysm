@@ -27,12 +27,35 @@ function readChoice() {
 
 const EMPTY = { sections: [], highlightPatterns: [] };
 
+/** Preenche os campos opcionais da ficha (veja docs/SISTEMAS.md, "Ficha"). */
+export function normalizeSheetDef(def = {}) {
+  const attributes = (def.attributes || []).map((a) => ({ label: a.key.toUpperCase(), core: false, ...a }));
+  const resources = (def.resources || []).map((r) => ({
+    label: r.key,
+    color: "bar-red",
+    maxKey: `max${r.key[0].toUpperCase()}${r.key.slice(1)}`,
+    maxEditable: r.fixedMax == null,
+    aliases: [],
+    restOnRest: false,
+    ...r,
+  }));
+  return {
+    migrateLegacyStats: () => null,
+    derived: [],
+    ...def,
+    attributes,
+    resources,
+    newSheet: { level: 1, bars: {}, ...def.newSheet },
+  };
+}
+
 function normalize(pack) {
   return {
     ...pack,
     name: pack.name || pack.id,
     lore: { title: "Lore", subtitle: "", ...EMPTY, ...pack.lore },
     rules: { title: "Regras", subtitle: "", ...EMPTY, ...pack.rules },
+    sheet: normalizeSheetDef(pack.sheet),
   };
 }
 

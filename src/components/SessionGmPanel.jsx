@@ -19,7 +19,7 @@ import {
   moveTurnOrderEntry,
 } from "../utils/roundTracker";
 import { processTurnAdvance, resolveParticipantCharacter } from "../utils/sessionCombatTick";
-import { normalizeEffect } from "../utils/rampageRules";
+import { normalizeEffect, RESOURCES } from "../utils/rampageRules";
 import "./SessionGmPanel.css";
 
 export default function SessionGmPanel({
@@ -108,7 +108,7 @@ export default function SessionGmPanel({
     }
     const s = JSON.parse(JSON.stringify(sheet));
     if (!s.bars) s.bars = {};
-    for (const key of ["hp", "inata", "ether", "vigor"]) {
+    for (const key of RESOURCES.filter((r) => r.restOnRest).map((r) => r.key)) {
       const cur = Number(s.bars[key]) || 0;
       s.bars[key] = cur + Math.floor(cur / 2);
     }

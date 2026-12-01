@@ -4,6 +4,7 @@
  */
 import { loreSections } from "./lore";
 import { rulesSections, highlightPatterns } from "./rules";
+import { sheet } from "./sheet";
 
 export default {
   id: "cataclysm",
@@ -20,4 +21,5 @@ export default {
     sections: rulesSections,
     highlightPatterns,
   },
+  sheet,
 };
