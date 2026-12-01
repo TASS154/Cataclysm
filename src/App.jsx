@@ -49,6 +49,7 @@ import {
 import { buildExportPayload } from "./utils/sheetIO";
 import "./RPGPlayerEditor.css";
 import "./components/LevelUpRitual.css";
+import { system } from "./systems";
 
 const emptySheet = {
   name: "New Character",
@@ -745,16 +746,16 @@ export default function RPGPlayerEditor() {
   }, [location.pathname]);
 
   const defaultTitleRef = useRef(
-    typeof document !== "undefined" ? document.title : "Cataclysm"
+    typeof document !== "undefined" ? document.title : system.name
   );
 
   useEffect(() => {
     if (!isLoggedIn) {
-      document.title = defaultTitleRef.current || "Cataclysm";
+      document.title = defaultTitleRef.current || system.name;
       return;
     }
     const name = (sheet?.name && String(sheet.name).trim()) || "Ficha";
-    document.title = `${name} · Cataclysm`;
+    document.title = `${name} · ${system.name}`;
   }, [isLoggedIn, sheet?.name]);
 
   // Login Handling
@@ -1095,7 +1096,7 @@ export default function RPGPlayerEditor() {
           type="button"
           className="login-changelog-btn"
           onClick={() => setChangelogOpen(true)}
-          title="Novidades do Cataclysm"
+          title={`Novidades do ${system.name}`}
           aria-label="Ver novidades"
         >
           📋

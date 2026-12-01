@@ -1,10 +1,11 @@
 import React, { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { rulesSections, highlightPatterns } from "../data/rulesData";
+import { system } from "../systems";
+const { sections: rulesSections, highlightPatterns } = system.rules;
 import "./RulesPage.css";
 
 /**
- * Aplica destaques dinâmicos ao texto usando os padrões em rulesData.highlightPatterns.
+ * Aplica destaques dinâmicos ao texto usando os padrões em highlightPatterns do pacote de sistema.
  * Retorna array de segmentos: { type: string|null, text: string }.
  */
 function applyHighlights(text, patterns) {
@@ -79,9 +80,9 @@ export default function RulesPage() {
         <Link to="/" className="rules-back">
           ← Voltar
         </Link>
-        <h1 className="rules-title">Regras do Sistema</h1>
+        <h1 className="rules-title">{system.rules.title}</h1>
         <p className="rules-subtitle">
-          Documento de referência para jogadores. Inspirado em Hunter x Hunter e Jujutsu Kaisen.
+          {system.rules.subtitle}
         </p>
       </header>
 

@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { loreSections } from "../data/loreData";
+import { system } from "../systems";
+const loreSections = system.lore.sections;
 import "./RulesPage.css";
 
 function applyHighlights(text, patterns) {
@@ -84,9 +85,9 @@ export default function LorePage() {
         <Link to="/" className="rules-back">
           ← Voltar
         </Link>
-        <h1 className="rules-title">Lore do Universo</h1>
+        <h1 className="rules-title">{system.lore.title}</h1>
         <p className="rules-subtitle">
-          História do Mundo Original, do Conselho e dos Espíritos que moldaram a realidade.
+          {system.lore.subtitle}
         </p>
       </header>
 

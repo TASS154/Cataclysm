@@ -1,5 +1,6 @@
 import React from "react";
 import { CHANGELOG_ENTRIES, markChangelogSeen } from "../data/changelogData";
+import { system } from "../systems";
 import "./ChangelogModal.css";
 
 export default function ChangelogModal({ open, onClose }) {
@@ -14,7 +15,7 @@ export default function ChangelogModal({ open, onClose }) {
     <div className="modal-overlay changelog-overlay" onClick={handleClose}>
       <div className="modal-content changelog-modal" onClick={(e) => e.stopPropagation()}>
         <div className="changelog-modal-header">
-          <h2>Novidades do Cataclysm</h2>
+          <h2>Novidades do {system.name}</h2>
           <button type="button" className="modal-close" onClick={handleClose} aria-label="Fechar">
             ×
           </button>

@@ -11,6 +11,7 @@ import {
   prepareForImport,
 } from "../utils/sheetIO";
 import "./ImportExportModal.css";
+import { system } from "../systems";
 
 const ALL_GROUP_IDS = Object.keys(SHEET_GROUPS);
 
@@ -335,7 +336,7 @@ export default function ImportExportModal({
         ) : (
           <div className="import-export-body">
             <p className="muted">
-              Importe uma ficha do Cataclysm por arquivo .json ou colando o texto JSON.
+              Importe uma ficha do {system.name} por arquivo .json ou colando o texto JSON.
               Conflitos de nome ou ID podem ser tratados antes da confirmação.
             </p>
             <input
