@@ -16,12 +16,18 @@ import {
   updateArea,
   deleteArea,
   updateFogCells,
-  endSession,
+  closeSession,
+  openShelvedSession,
+  shelveSession,
   onlineNames,
 } from "../services/sessionService";
 import NotesPanel from "./NotesPanel";
-import SessionGmPanel, { SessionHandoutOverlay, SessionPublicReminder } from "./SessionGmPanel";
-import SessionBroadcastAudio from "./SessionBroadcastAudio";
+import SessionGmPanel from "./SessionGmPanel";
+import SceneEditor from "./SceneEditor";
+import AddTokenDialog from "./AddTokenDialog";
+import { useGmLibrary, useLibraryUrl } from "../hooks/useGmLibrary";
+import { addGmLibraryItem } from "../services/gmLibraryService";
+import { normalizeScene } from "../utils/scenes";
 import { getCurrentParticipant, normalizeRoundTracker } from "../utils/roundTracker";
 import {
   cellsForCircle,
@@ -54,7 +60,7 @@ const HP = RESOURCES.find((r) => r.key === "hp");
 const cellsPath = (cells) => (cells || []).map((c) => `M${c.x} ${c.y}h1v1h-1z`).join("");
 const cellKey = (c) => `${c.x},${c.y}`;
 
-export default function MapView({ embedded = false, onBack, sessionId: sessionIdProp }) {
+export default function MapView({ embedded = false, onBack, sessionId: sessionIdProp, creatures = [], onOpenSheet }) {
   const { sessionId: paramSessionId } = useParams();
   const sessionId = sessionIdProp ?? paramSessionId;
   const navigate = useNavigate();
@@ -69,14 +75,9 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
   const [myCharacters, setMyCharacters] = useState([]);
   const [showGmAddToken, setShowGmAddToken] = useState(false);
   const [showGmSettings, setShowGmSettings] = useState(false);
-  const [gmTokenName, setGmTokenName] = useState("");
-  // Mantém como string para permitir digitação no mobile sem "pular" para 0.
-  const [gmAddAtX, setGmAddAtX] = useState("0");
-  const [gmAddAtY, setGmAddAtY] = useState("0");
   const [editMapW, setEditMapW] = useState("");
   const [editMapH, setEditMapH] = useState("");
   const [editBgUrl, setEditBgUrl] = useState("");
-  const [gmTokenColor, setGmTokenColor] = useState("#6b7280");
   const [joinColor, setJoinColor] = useState("#6b7280");
   const [tokenMenu, setTokenMenu] = useState({ tokenId: null, x: 0, y: 0 });
   const [rulerMode, setRulerMode] = useState(false);
@@ -90,9 +91,6 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
   const [showAreaNameModal, setShowAreaNameModal] = useState(false);
   const [coneAngleDeg, setConeAngleDeg] = useState(90);
   const [showNotesOverlay, setShowNotesOverlay] = useState(false);
-  const [gmTokenHp, setGmTokenHp] = useState("");
-  const [gmTokenW, setGmTokenW] = useState("1");
-  const [gmTokenH, setGmTokenH] = useState("1");
   const [areaRadius, setAreaRadius] = useState("3");
   const [areaAnchorTokenId, setAreaAnchorTokenId] = useState("");
   const [areaZoneMode, setAreaZoneMode] = useState("none");
@@ -107,6 +105,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
   const [fogDraft, setFogDraft] = useState(null); // { add: bool, cells: Map } enquanto pinta
   const [sheets, setSheets] = useState({});
   const [ping, setPing] = useState(null);
+  const [sceneDraft, setSceneDraft] = useState(null); // cenas em edição, ou null com o editor fechado
   const [askingTest, setAskingTest] = useState(null); // jogadores já marcados, ou null com o diálogo fechado
   const areaGeomRef = useRef(null);
   const coneDraftRef = useRef(null);
@@ -115,6 +114,8 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
   const dragMetaRef = useRef({ startX: 0, startY: 0, moved: false });
 
   const sessionReady = !!session;
+  const library = useGmLibrary(username, sceneDraft !== null);
+  const libraryBackground = useLibraryUrl(session?.gmUsername, "images", session?.backgroundImageId);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -202,12 +203,12 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
 
   useEffect(() => {
     if (!username || !session) return;
-    if (isGM || hasMyToken) {
+    if (isGM || hasMyToken || session.shelved) {
       setShowJoinOverlay(false);
       return;
     }
     getDocs(collection(db, "users", username, "characters")).then((snap) => {
-      setMyCharacters(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      setMyCharacters(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !c.shelved));
       setShowJoinOverlay(true);
     });
   }, [username, session, isGM, hasMyToken]);
@@ -241,7 +242,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
     if (!username) return;
     if (myCharacters.length > 0) return;
     const snap = await getDocs(collection(db, "users", username, "characters"));
-    setMyCharacters(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    setMyCharacters(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !c.shelved));
   };
 
   const handlePickCharacterInMap = async (character) => {
@@ -260,32 +261,6 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
     });
     if (showJoinOverlay) setShowJoinOverlay(false);
     if (showAddOwnToken) setShowAddOwnToken(false);
-  };
-
-  const handleGmAddToken = async (e) => {
-    e.preventDefault();
-    if (!session || !isGM) return;
-    const name = (gmTokenName || "Token").trim();
-    const x = Math.max(0, Math.min(session.mapWidth - 1, Number(gmAddAtX) || 0));
-    const y = Math.max(0, Math.min(session.mapHeight - 1, Number(gmAddAtY) || 0));
-    await addToken(sessionId, {
-      ownerUsername: username,
-      characterId: "npc-" + Date.now(),
-      characterName: name,
-      x,
-      y,
-      width: Math.max(1, Number(gmTokenW) || 1),
-      height: Math.max(1, Number(gmTokenH) || 1),
-      color: gmTokenColor,
-      maxHp: Math.max(0, Number(gmTokenHp) || 0),
-      mapIndex: currentMapIndex,
-    });
-    setGmTokenName("");
-    setGmAddAtX(String(Math.floor(session.mapWidth / 2)));
-    setGmAddAtY(String(Math.floor(session.mapHeight / 2)));
-    setGmTokenW("1");
-    setGmTokenH("1");
-    setShowGmAddToken(false);
   };
 
   const handleRemoveToken = async (tokenId) => {
@@ -625,14 +600,39 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
     if (!sessionId || !session || !isGM) return;
     const w = Math.max(5, Math.min(50, Number(editMapW) || 20));
     const h = Math.max(5, Math.min(50, Number(editMapH) || 15));
-    await updateSession(sessionId, {
-      mapWidth: w,
-      mapHeight: h,
-      name: session.name,
-      backgroundImageUrl: editBgUrl.trim() || null,
-    });
-    setSession((s) => (s ? { ...s, mapWidth: w, mapHeight: h, backgroundImageUrl: editBgUrl.trim() || null } : s));
+    const url = editBgUrl.trim();
+    let patch;
+    try {
+      // Imagem enviada vai para a biblioteca: repetida na sessão e na cena, passaria do limite do banco.
+      const uploaded = url.startsWith("data:")
+        ? await addGmLibraryItem(username, "images", { name: `Mapa: ${session.mapSequence?.[currentMapIndex]?.name || session.name}`, url })
+        : "";
+      const map = {
+        mapWidth: w,
+        mapHeight: h,
+        backgroundImageUrl: uploaded ? "" : url,
+        backgroundImageId: uploaded || (url ? "" : session.backgroundImageId || ""),
+      };
+      patch = { ...map, mapSequence: (session.mapSequence || []).map((m, i) => (i === currentMapIndex ? { ...m, ...map } : m)) };
+      await updateSession(sessionId, patch);
+    } catch (err) {
+      notifyError("Não foi possível salvar o mapa: " + err.message);
+      return;
+    }
+    setSession((s) => (s ? { ...s, ...patch } : s));
     setShowGmSettings(false);
+  };
+
+  const saveScenes = async () => {
+    const scenes = sceneDraft.map(normalizeScene);
+    const { mapWidth, mapHeight, backgroundImageUrl, backgroundImageId } = scenes[currentMapIndex] || scenes[0];
+    try {
+      await updateSession(sessionId, { mapSequence: scenes, mapWidth, mapHeight, backgroundImageUrl, backgroundImageId });
+      setSceneDraft(null);
+      toast("Cenas salvas.", "success");
+    } catch (err) {
+      notifyError("Não foi possível salvar as cenas: " + err.message);
+    }
   };
 
   const canMoveToken = (token) => {
@@ -722,20 +722,31 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
   };
 
   const handleEndSession = async () => {
-    if (!isGM || !sessionId) return;
+    const kept = !!(session.campaignId || session.recordingPending);
     const ok = await confirmDialog("Terminar esta sessão?", {
-      message: "O mapa, os tokens e as rolagens serão apagados para todos. As fichas continuam salvas.",
+      message: kept
+        ? "Ela vai para a gaveta com mapas e tokens, e o diário da campanha ganha o resumo. Os jogadores saem da mesa."
+        : "O mapa, os tokens e as rolagens serão apagados para todos. As fichas continuam salvas. Para guardar, use Engavetar.",
       confirmLabel: "Terminar sessão",
-      danger: true,
+      danger: !kept,
     });
     if (!ok) return;
     try {
-      await endSession(sessionId);
+      await closeSession(session);
+      toast(kept ? "Sessão guardada na gaveta." : "Sessão encerrada.", "success");
       handleBack();
     } catch (err) {
       console.error(err);
       notifyError("Erro ao terminar sessão: " + err.message);
     }
+  };
+
+  const handleShelve = async () => {
+    const ok = await confirmDialog("Engavetar esta sessão?", {
+      message: "Ela fica guardada como está e só você entra nela. Dá para abrir de novo em Campanhas.",
+      confirmLabel: "Engavetar",
+    });
+    if (ok) shelveSession(session).catch((err) => notifyError("Não foi possível engavetar: " + err.message));
   };
 
   if (error) {
@@ -757,10 +768,21 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
     );
   }
 
+  if (session.shelved && !isGM) {
+    return (
+      <div className={`map-view map-view--error ${embedded ? "map-view--embedded" : ""}`}>
+        <p>O mestre guardou esta sessão. Ela volta quando ele abrir de novo.</p>
+        <button type="button" className="btn-primary" onClick={handleBack}>
+          Voltar
+        </button>
+      </div>
+    );
+  }
+
   const gridW = session.mapWidth || 20;
   const gridH = session.mapHeight || 15;
   const cellSize = CELL;
-  const bgUrl = session.backgroundImageUrl || "";
+  const bgUrl = libraryBackground || session.backgroundImageUrl || "";
   const wallCells = areas.filter((a) => a.kind === "wall").flatMap((a) => a.cells || []);
   const myViewerToken = myTokens[0] || visibleTokens.find((t) => t.ownerUsername === username);
   // Sem token no mapa, o jogador vê tudo o que o mestre não cobriu.
@@ -832,9 +854,6 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
 
   return (
     <div className={`map-view ${embedded ? "map-view--embedded" : ""}`}>
-      <SessionBroadcastAudio session={session} />
-      <SessionHandoutOverlay session={session} />
-      <SessionPublicReminder session={session} />
       {(showJoinOverlay || showAddOwnToken) && !isGM && (
         <div
           className="map-join-overlay"
@@ -888,62 +907,36 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
         </div>
       )}
       {isGM && showGmAddToken && (
-        <div className="map-join-overlay" onClick={() => setShowGmAddToken(false)}>
-          <div className="map-join-modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Adicionar token</h3>
-            <form onSubmit={handleGmAddToken}>
-              <div className="form-group">
-                <label>Nome</label>
-                <input
-                  type="text"
-                  className="input-login"
-                  value={gmTokenName}
-                  onChange={(e) => setGmTokenName(e.target.value)}
-                  placeholder="Ex: NPC, Inimigo"
-                />
-              </div>
-              <div className="form-group">
-                <label>Cor</label>
-                <input type="color" value={gmTokenColor} onChange={(e) => setGmTokenColor(e.target.value)} className="input-color" />
-              </div>
-              <div className="form-group">
-                <label>Posição X (0–{gridW - 1})</label>
-                <input
-                  type="number"
-                  className="input-login"
-                  min={0}
-                  max={gridW - 1}
-                  value={gmAddAtX}
-                  inputMode="numeric"
-                  onChange={(e) => setGmAddAtX(e.target.value)}
-                />
-              </div>
-              <div className="form-group">
-                <label>Posição Y (0–{gridH - 1})</label>
-                <input
-                  type="number"
-                  className="input-login"
-                  min={0}
-                  max={gridH - 1}
-                  value={gmAddAtY}
-                  inputMode="numeric"
-                  onChange={(e) => setGmAddAtY(e.target.value)}
-                />
-              </div>
-              <div className="form-group">
-                <label>Vida (opcional, só você vê)</label>
-                <input type="number" className="input-login" min={0} value={gmTokenHp} onChange={(e) => setGmTokenHp(e.target.value)} placeholder="Ex: 30" />
-              </div>
-              <div className="form-group">
-                <label>Tamanho (células L×A)</label>
-                <div style={{ display: "flex", gap: 8 }}>
-                  <input type="number" className="input-login" min={1} max={10} value={gmTokenW} onChange={(e) => setGmTokenW(e.target.value)} />
-                  <input type="number" className="input-login" min={1} max={10} value={gmTokenH} onChange={(e) => setGmTokenH(e.target.value)} />
-                </div>
-              </div>
-              <button type="submit" className="btn-primary fullwidth">Colocar</button>
-              <button type="button" className="btn-secondary fullwidth" style={{ marginTop: 8 }} onClick={() => setShowGmAddToken(false)}>Cancelar</button>
-            </form>
+        <AddTokenDialog
+          sessionId={sessionId}
+          username={username}
+          session={session}
+          scene={session.mapSequence?.[currentMapIndex]}
+          creatures={creatures}
+          tokens={visibleTokens}
+          onClose={() => setShowGmAddToken(false)}
+        />
+      )}
+      {isGM && sceneDraft && (
+        <div className="modal-overlay" onClick={() => setSceneDraft(null)}>
+          <div className="modal-content scene-modal" role="dialog" aria-label="Editar cenas" onClick={(e) => e.stopPropagation()}>
+            <h3>Cenas da sessão</h3>
+            <SceneEditor
+              scenes={sceneDraft}
+              onChange={setSceneDraft}
+              images={library.images}
+              sounds={library.sounds}
+              creatures={creatures}
+              fixedCount={session.mapSequence?.length || 1}
+            />
+            <div className="session-wizard-footer">
+              <button type="button" className="btn-outline" onClick={() => setSceneDraft(null)}>
+                Cancelar
+              </button>
+              <button type="button" className="btn-primary" onClick={saveScenes}>
+                Salvar cenas
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1097,6 +1090,11 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
           onClose={closeTokenMenu}
           onDuplicate={() => duplicateToken(menuToken)}
           onRemove={() => handleRemoveToken(menuToken.id)}
+          onOpenSheet={
+            menuToken.ownerUsername === username && (menuToken.sheetId || !isNpcToken(menuToken)) && onOpenSheet
+              ? () => onOpenSheet(menuToken.sheetId || menuToken.characterId)
+              : undefined
+          }
           onAskTest={
             isGM && menuToken.ownerUsername !== username
               ? () => {
@@ -1124,6 +1122,14 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
           >
             <NotesPanel embedded onClose={() => setShowNotesOverlay(false)} />
           </div>
+        </div>
+      )}
+      {session.shelved && (
+        <div className="map-shelved">
+          <span>Na gaveta: só você vê esta sessão. Prepare cenas, tokens e névoa com calma.</span>
+          <button type="button" className="btn-primary small" onClick={() => openShelvedSession(sessionId).catch((err) => notifyError(err.message))}>
+            Abrir para os jogadores
+          </button>
         </div>
       )}
       <div className="map-view-header">
@@ -1156,6 +1162,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
           isGM={isGM}
           tokens={visibleTokens}
           onSessionUpdate={setSession}
+          onEditScenes={() => setSceneDraft((session.mapSequence?.length ? session.mapSequence : [session]).map(normalizeScene))}
         />
         {isGM ? (
           <button type="button" className="btn-outline" onClick={() => setAskingTest([])}>
@@ -1235,7 +1242,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
         )}
         {isGM && (
           <>
-            <button type="button" className="btn-primary" onClick={() => { setGmAddAtX(String(Math.floor(gridW / 2))); setGmAddAtY(String(Math.floor(gridH / 2))); setShowGmAddToken(true); }}>
+            <button type="button" className="btn-primary" onClick={() => setShowGmAddToken(true)}>
               Adicionar token
             </button>
             <button type="button" className="btn-outline" onClick={openGmSettings}>
@@ -1318,10 +1325,15 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
             Sair da sessão
           </button>
         )}
-        {isGM && (
-          <button type="button" className="btn-outline" onClick={handleEndSession}>
-            Terminar sessão
-          </button>
+        {isGM && !session.shelved && (
+          <>
+            <button type="button" className="btn-outline" onClick={handleShelve}>
+              Engavetar
+            </button>
+            <button type="button" className="btn-outline" onClick={handleEndSession}>
+              Terminar sessão
+            </button>
+          </>
         )}
       </div>
       <div className={`map-stage ${toolActive ? "map-stage--tool" : ""}`} ref={viewport.setContainer} {...viewport.handlers}>

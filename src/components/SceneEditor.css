@@ -1,0 +1,53 @@
+.scene-editor { display: grid; gap: 8px; }
+.scene-card { border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+.scene-card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; text-align: left; color: var(--text-primary); }
+.scene-card-head small { color: var(--accent); flex-shrink: 0; }
+.scene-card-body { display: grid; gap: 12px; padding: 4px 14px 14px; animation: rise 0.2s var(--ease); }
+.scene-card-body label:not(.pick-chip) { display: grid; gap: 4px; font-size: 14px; color: var(--text-secondary); }
+.scene-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+.scene-row select, .scene-card-body select { min-width: 0; width: 100%; }
+.pick-list { min-width: 0; margin: 0; padding: 0; border: 0; }
+.pick-list legend { padding: 0; margin-bottom: 6px; font-size: 14px; color: var(--text-secondary); }
+.pick-list > .input-login { margin-bottom: 6px; }
+.pick-list > div { display: flex; flex-wrap: wrap; gap: 6px; max-height: 168px; overflow-y: auto; }
+.pick-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 10px; border-radius: 999px; background: var(--raised); font-size: 14px; overflow-wrap: anywhere; cursor: pointer; }
+.pick-chip input { accent-color: var(--accent); flex-shrink: 0; }
+.pick-chip:has(:checked) { background: color-mix(in srgb, var(--accent) 26%, var(--panel)); }
+.pick-list p { margin: 0; }
+
+.scene-modal { max-width: 620px; }
+.scene-modal .session-wizard-footer { position: sticky; bottom: -20px; margin: 12px -20px -20px; padding: 12px 20px; background: var(--panel); border-top: 1px solid var(--border-color); }
+
+.session-unblock { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 1140; transform: translateX(-50%); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+.session-volume { display: grid; gap: 2px; padding: 4px 10px; font-size: 14px; color: var(--text-secondary); }
+.session-volume input { width: 100%; accent-color: var(--accent); }
+
+/* Campanhas e bestiário */
+.page { max-width: 860px; margin: 0 auto; padding: 24px 16px 60px; }
+.page-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 18px; padding-right: 48px; }
+.page-head h1 { flex: 1 1 200px; margin: 0; font-size: 1.5rem; overflow-wrap: anywhere; }
+.page > .auto-textarea { width: 100%; }
+.page .segmented { margin-bottom: 18px; }
+.page-form { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.page-form .input-login { flex: 1 1 160px; min-width: 0; width: auto; }
+.page-form .input-number { width: 92px; }
+.card-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.card { padding: 14px 16px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--panel); }
+.card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.card-head strong { font-size: 16px; overflow-wrap: anywhere; }
+.card-head small { color: var(--muted); }
+.card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.card-actions button, .card-actions select { padding: 7px 12px; font-size: 14px; }
+.card-actions select { width: auto; max-width: 190px; }
+.card pre { margin: 10px 0; font-family: inherit; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-secondary); }
+.card .auto-textarea { width: 100%; margin-top: 8px; }
+.card.is-done { opacity: 0.6; }
+.card-title { width: 100%; padding: 4px 0; border: 0; background: none; color: var(--text-primary); font-size: 16px; font-weight: 700; }
+.mural { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.mural figure { margin: 0; }
+.mural button.mural-img { display: block; width: 100%; aspect-ratio: 4 / 3; padding: 0; overflow: hidden; border-radius: var(--radius-md); background: var(--raised); }
+.mural img { width: 100%; height: 100%; object-fit: cover; }
+.mural figcaption { display: flex; justify-content: space-between; gap: 6px; margin-top: 4px; font-size: 14px; overflow-wrap: anywhere; }
+.creature { display: flex; align-items: center; gap: 12px; }
+.creature > div { flex: 1; min-width: 0; }
+.creature .card-actions { margin-top: 6px; }

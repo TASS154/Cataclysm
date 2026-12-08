@@ -64,12 +64,16 @@ export default function JoinPage() {
         refresh();
         return setError("Sessão não encontrada. Ela pode ter sido encerrada.");
       }
+      if (session.shelved && session.gmUsername !== username) {
+        return setError("O mestre ainda não abriu esta sessão para os jogadores.");
+      }
       if (session.gmUsername === username || (await hasTokenInSession(id, username))) {
         return navigate(`/session/${id}`);
       }
       const snap = await getDocs(collection(db, "users", username, "characters"));
-      if (snap.empty) return setError("Você ainda não tem personagem. Crie uma ficha e volte aqui.");
-      setCharacters(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      const available = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !c.shelved);
+      if (!available.length) return setError("Você ainda não tem personagem. Crie uma ficha e volte aqui.");
+      setCharacters(available);
       setPicking(session);
     } catch (err) {
       console.error(err);

@@ -29,6 +29,13 @@ export class Timestamp {
   }
 }
 
+class ArrayUnion {
+  constructor(values) {
+    this.values = values;
+  }
+}
+export const arrayUnion = (...values) => new ArrayUnion(values);
+
 export const serverTimestamp = () => Timestamp.now();
 export const getFirestore = () => ({ type: "local" });
 
@@ -96,14 +103,15 @@ export async function updateDoc(ref, patch) {
   assertNoUndefined(patch);
   const current = read(ref.path);
   if (!current) throw new Error(`No document to update: ${ref.path}`);
-  Object.entries(clone(patch)).forEach(([key, value]) => {
+  Object.entries(patch).forEach(([key, raw]) => {
     const keys = key.split(".");
     let node = current;
     keys.slice(0, -1).forEach((k) => {
       if (!isMap(node[k])) node[k] = {};
       node = node[k];
     });
-    node[keys.at(-1)] = value;
+    const last = keys.at(-1);
+    node[last] = raw instanceof ArrayUnion ? [...new Set([...(node[last] || []), ...raw.values])] : clone(raw);
   });
   write(ref.path, current);
 }
@@ -149,8 +157,12 @@ function collectionSnapshot(target) {
     .map((k) => docSnapshot(k.slice(PREFIX.length)));
   (target.constraints || []).forEach((c) => {
     if (c.type === "where") {
-      if (c.op !== "==") throw new Error(`Operador não suportado no modo local: ${c.op}`);
-      docs = docs.filter((d) => d.data()[c.field] === c.value);
+      const test = {
+        "==": (value) => value === c.value,
+        "array-contains": (value) => Array.isArray(value) && value.includes(c.value),
+      }[c.op];
+      if (!test) throw new Error(`Operador não suportado no modo local: ${c.op}`);
+      docs = docs.filter((d) => test(d.data()[c.field]));
     } else if (c.type === "orderBy") {
       const sign = c.dir === "desc" ? -1 : 1;
       docs.sort((a, b) => {

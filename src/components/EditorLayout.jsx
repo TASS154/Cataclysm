@@ -6,10 +6,12 @@ import ErrorBoundary from "./ErrorBoundary";
 import MapView from "./MapView";
 import SessionAlerts from "./SessionAlerts";
 import SessionFeed from "./SessionFeed";
+import SessionMedia from "./SessionMedia";
 import VitalsStrip, { VitalBar } from "./VitalsStrip";
 import { useSessionFeed } from "../hooks/useSessionFeed";
 import { useSessionPresence } from "../hooks/useSessionPresence";
 import { requestPause } from "../services/pauseRequest";
+import { joinCampaign } from "../services/campaignService";
 import { createSession } from "../services/sessionService";
 import { isMestreAccount } from "../utils/mestreAccount";
 import { RESOURCES, STAT_LABELS, resourceMax } from "../utils/rampageRules";
@@ -96,6 +98,15 @@ function SheetHeader({ store, onRequestLevelUp, onRequestRest }) {
             <button type="button" className="chip" onClick={onRequestRest}>
               Descansar
             </button>
+            <button
+              type="button"
+              className={`chip ${sheet.shelved ? "chip--on" : ""}`}
+              aria-pressed={!!sheet.shelved}
+              title="Fichas engavetadas saem da lista principal, sem serem apagadas"
+              onClick={() => commitSheet({ ...sheet, shelved: !sheet.shelved })}
+            >
+              {sheet.shelved ? "Tirar da gaveta" : "Engavetar"}
+            </button>
             <span className={`save-status save-status--${saveStatus}`} role="status">
               {SAVE_LABEL[saveStatus]}
             </span>
@@ -107,8 +118,8 @@ function SheetHeader({ store, onRequestLevelUp, onRequestRest }) {
   );
 }
 
-function CharacterList({ store, onDelete, onPicked }) {
-  const { characters, loading, selectedId, selectCharacter, sheet } = store;
+function CharacterList({ store, characters, onDelete, onPicked }) {
+  const { loading, selectedId, selectCharacter, sheet } = store;
   if (loading) {
     return (
       <div className="skeleton-list" role="status" aria-label="Carregando fichas">
@@ -195,6 +206,12 @@ export default function EditorLayout({
   const isMobile = useMediaQuery("(max-width: 980px)");
   const canGm = isMestreAccount(username);
   const hasSheet = !!sheet.id;
+  const shelved = characters.filter((c) => c.shelved);
+
+  const campaignId = session && !session.shelved && !isGM ? session.campaignId : "";
+  useEffect(() => {
+    if (campaignId) joinCampaign(campaignId, username).catch((err) => console.warn("Campanha não registrada:", err));
+  }, [campaignId, username]);
 
   const feedVisible = !!sessionId && side === "feed" && (!isMobile || mobile === "side");
   const lastAt = feed.at(-1)?.timestamp || 0;
@@ -315,7 +332,24 @@ export default function EditorLayout({
               + Nova
             </button>
           </div>
-          <CharacterList store={store} onDelete={onDelete} onPicked={() => show("main", "sheet")} />
+          <CharacterList
+            store={store}
+            characters={characters.filter((c) => !c.shelved || c.id === store.selectedId)}
+            onDelete={onDelete}
+            onPicked={() => show("main", "sheet")}
+          />
+          {canGm ? (
+            <button type="button" className="menu-item" onClick={() => navigate("/bestiario")}>
+              Bestiário{shelved.length > 0 && ` (${shelved.length})`}
+            </button>
+          ) : (
+            shelved.length > 0 && (
+              <details className="menu-more">
+                <summary>Engavetadas ({shelved.length})</summary>
+                <CharacterList store={store} characters={shelved} onDelete={onDelete} onPicked={() => show("main", "sheet")} />
+              </details>
+            )
+          )}
         </section>
         <section>
           <h2>Sessão</h2>
@@ -329,19 +363,23 @@ export default function EditorLayout({
               <button type="button" className="menu-item" onClick={leaveSession}>
                 Sair da sessão
               </button>
+              <SessionMedia session={session?.shelved && !isGM ? null : session} isGM={isGM} />
             </>
           ) : (
             <button type="button" className="menu-item" onClick={() => navigate("/join")}>
               Sessões abertas
             </button>
           )}
+          <button type="button" className="menu-item" onClick={() => navigate("/campanhas")}>
+            Campanhas
+          </button>
           {canGm && !sessionId && (
             <>
               <button type="button" className="menu-item" onClick={quickSession} disabled={creatingSession}>
                 {creatingSession ? "Criando…" : "Criar sessão rápida"}
               </button>
-              <button type="button" className="menu-item" onClick={onOpenSessionWizard}>
-                Criar com assistente
+              <button type="button" className="menu-item" onClick={() => onOpenSessionWizard()}>
+                Preparar sessão
               </button>
             </>
           )}
@@ -401,7 +439,16 @@ export default function EditorLayout({
         )}
         {sessionId && content === "map" && (
           <ErrorBoundary onReset={leaveSession}>
-            <MapView sessionId={sessionId} embedded onBack={leaveSession} />
+            <MapView
+              sessionId={sessionId}
+              embedded
+              onBack={leaveSession}
+              creatures={shelved}
+              onOpenSheet={(id) => {
+                store.selectCharacter(id);
+                show("main", "sheet");
+              }}
+            />
           </ErrorBoundary>
         )}
         {content === "sheet" && hasSheet && (

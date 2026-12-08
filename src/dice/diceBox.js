@@ -283,7 +283,7 @@ function play(meshes, parts, frames, dice) {
         const point = mesh.position.clone().project(camera);
         const edge = mesh.position.clone().add(new Vector3(1, 0, 0)).project(camera);
         const unitPx = ((edge.x - point.x) * window.innerWidth) / 2;
-        auraAt(((point.x + 1) * window.innerWidth) / 2, ((1 - point.y) * window.innerHeight) / 2, unitPx * 4.4, tone);
+        auraAt(((point.x + 1) * window.innerWidth) / 2, ((1 - point.y) * window.innerHeight) / 2, unitPx * 3.6, tone);
       });
       timers.push(setTimeout(() => canvas.classList.add("is-fading"), HOLD_MS));
       timers.push(setTimeout(clear, HOLD_MS + FADE_MS));

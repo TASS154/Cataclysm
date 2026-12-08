@@ -72,7 +72,7 @@ export function useCharacters(username) {
         );
         setCharacters(list);
         setLoading(false);
-        setSelectedId((prev) => (list.some((c) => c.id === prev) ? prev : list[0]?.id ?? null));
+        setSelectedId((prev) => (list.some((c) => c.id === prev) ? prev : (list.find((c) => !c.shelved) || list[0])?.id ?? null));
       },
       (err) => {
         setLoading(false);
@@ -200,6 +200,15 @@ export function useCharacters(username) {
     [username, openSheet]
   );
 
+  /** Muda campos de uma ficha da lista, aberta ou não. */
+  const patchCharacter = useCallback(
+    async (id, patch) => {
+      if (id === sheetRef.current.id) return commitSheet((s) => ({ ...s, ...patch }));
+      return updateDoc(doc(db, "users", username, "characters", id), patch);
+    },
+    [username, commitSheet]
+  );
+
   /** Apaga a ficha e devolve uma função que a restaura. */
   const deleteCharacter = useCallback(
     async (id) => {
@@ -228,5 +237,6 @@ export function useCharacters(username) {
     createCharacter,
     replaceCharacter,
     deleteCharacter,
+    patchCharacter,
   };
 }

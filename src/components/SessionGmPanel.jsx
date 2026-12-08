@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from "react";
-import { subscribeGmLibrary } from "../services/gmLibraryService";
+import { useGmLibrary } from "../hooks/useGmLibrary";
+import { mergeEntry } from "../services/campaignService";
+import { TRACK_MODES, availableMedia, startTrack } from "../utils/scenes";
 import {
   updateRoundTracker,
   switchSessionMap,
   updateSession,
 } from "../services/sessionService";
-import { subscribeSessionRolls } from "../services/sessionRollService";
+import { logSessionEvent, subscribeSessionRolls } from "../services/sessionRollService";
 import {
   fetchCharacterSheet,
   subscribeCharacterSheet,
@@ -36,10 +38,11 @@ export default function SessionGmPanel({
   isGM,
   tokens = [],
   onSessionUpdate,
+  onEditScenes,
 }) {
   const [showPanel, setShowPanel] = useState(false);
-  const [images, setImages] = useState([]);
-  const [sounds, setSounds] = useState([]);
+  const { images, sounds } = useGmLibrary(username, isGM);
+  const [wholeLibrary, setWholeLibrary] = useState(false);
   const [reminderText, setReminderText] = useState("");
   const [reminderTrigger, setReminderTrigger] = useState("round");
   const [reminderAt, setReminderAt] = useState(1);
@@ -58,16 +61,6 @@ export default function SessionGmPanel({
   const selectedImageIds = session?.selectedImageIds || [];
   const selectedSoundIds = session?.selectedSoundIds || [];
   const gmUsername = session?.gmUsername;
-
-  useEffect(() => {
-    if (!username || !isGM) return;
-    const u1 = subscribeGmLibrary(username, "images", setImages);
-    const u2 = subscribeGmLibrary(username, "sounds", setSounds);
-    return () => {
-      u1 && u1();
-      u2 && u2();
-    };
-  }, [username, isGM]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -133,9 +126,6 @@ export default function SessionGmPanel({
     setAirBreakBanner(null);
     await updateSession(sessionId, { lastAirBreak: null }).catch(() => {});
   };
-
-  const sessionImages = images.filter((i) => selectedImageIds.includes(i.id));
-  const sessionSounds = sounds.filter((s) => selectedSoundIds.includes(s.id));
 
   const saveTracker = async (next) => {
     await updateRoundTracker(sessionId, next);
@@ -260,27 +250,20 @@ export default function SessionGmPanel({
     setReminderText("");
   };
 
-  const showHandout = async (url) => {
-    await saveTracker({
-      ...tracker,
-      activeHandoutUrl: url,
-      activeHandoutAt: Date.now(),
-    });
-  };
+  const scene = mapSequence[currentMapIndex];
+  const sessionImages = wholeLibrary ? images : availableMedia(images, scene?.imageIds, selectedImageIds);
+  const sessionSounds = wholeLibrary ? sounds : availableMedia(sounds, scene?.soundIds, selectedSoundIds);
+  const music = session?.music;
+  const patch = (data) => updateSession(sessionId, data).catch((err) => notifyError("Não foi possível aplicar: " + err.message));
 
-  const clearHandout = async () => {
-    await saveTracker({
-      ...tracker,
-      activeHandoutUrl: "",
-    });
-  };
-
-  const broadcastSound = async (url) => {
-    await saveTracker({
-      ...tracker,
-      activeSoundUrl: url,
-      activeSoundAt: Date.now(),
-    });
+  const showHandout = async (img) => {
+    await patch({ handout: { imageId: img.id, at: Date.now() } });
+    logSessionEvent(sessionId, "handout", img.name, { visibility: "gm" });
+    if (session.campaignId) {
+      mergeEntry(session.campaignId, `handout-${img.id}`, { type: "handout", title: img.name, imageId: img.id, at: Date.now() }).catch((err) =>
+        notifyError("A imagem apareceu, mas não entrou no mural: " + err.message)
+      );
+    }
   };
 
   if (!isGM) return null;
@@ -530,89 +513,93 @@ export default function SessionGmPanel({
             </ul>
           </section>
 
-          {mapSequence.length > 1 && (
-            <section className="session-gm-block">
-              <h4>Cenas ({mapSequence.length})</h4>
-              <select
-                className="input-login"
-                value={currentMapIndex}
-                onChange={(e) => switchSessionMap(sessionId, Number(e.target.value), mapSequence)}
-              >
-                {mapSequence.map((m, i) => (
-                  <option key={i} value={i}>{m.name || `Mapa ${i + 1}`}</option>
-                ))}
-              </select>
-            </section>
-          )}
+          <section className="session-gm-block">
+            <h4>Cenas</h4>
+            <select
+              className="input-login"
+              aria-label="Cena atual"
+              value={currentMapIndex}
+              onChange={(e) => switchSessionMap(session, Number(e.target.value)).catch((err) => notifyError(err.message))}
+            >
+              {mapSequence.map((m, i) => (
+                <option key={i} value={i}>
+                  {i + 1}. {m.name || `Mapa ${i + 1}`}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="btn-outline small fullwidth" style={{ marginTop: 6 }} onClick={onEditScenes}>
+              Editar cenas
+            </button>
+          </section>
 
-          {(sessionImages.length > 0 || sessionSounds.length > 0) && (
-            <section className="session-gm-block">
-              <h4>Mídia da sessão</h4>
-              {sessionImages.length > 0 && (
-                <div className="session-media-actions">
-                  {sessionImages.map((img) => (
-                    <button key={img.id} type="button" className="btn-primary small" onClick={() => showHandout(img.url)}>
-                      🖼 {img.name}
-                    </button>
+          <section className="session-gm-block">
+            <h4>Músicas, sons e imagens</h4>
+            <label className="check-line">
+              <input type="checkbox" checked={wholeLibrary} onChange={(e) => setWholeLibrary(e.target.checked)} />
+              Mostrar a biblioteca toda
+            </label>
+            {music && (
+              <div className="session-music">
+                <span>
+                  Tocando: <strong>{sounds.find((x) => x.id === music.soundId)?.name || "trilha"}</strong>
+                </span>
+                <select className="input-login" aria-label="Quando a trilha terminar" value={music.mode} onChange={(e) => patch({ music: { ...music, mode: e.target.value } })}>
+                  {TRACK_MODES.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
                   ))}
-                  <button type="button" className="btn-outline small" onClick={clearHandout}>Fechar handout</button>
-                </div>
-              )}
-              {sessionSounds.length > 0 && (
-                <div className="session-media-actions">
-                  {sessionSounds.map((s) => (
-                    <button key={s.id} type="button" className="btn-primary small" onClick={() => broadcastSound(s.url)}>
-                      🔊 {s.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
+                </select>
+                <label>
+                  Volume para a mesa
+                  <input
+                    key={music.at}
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    defaultValue={music.volume}
+                    onPointerUp={(e) => patch({ music: { ...music, volume: Number(e.target.value) } })}
+                    onKeyUp={(e) => patch({ music: { ...music, volume: Number(e.target.value) } })}
+                  />
+                </label>
+                <button type="button" className="btn-outline small" onClick={() => patch({ music: null })}>
+                  Parar com suavidade
+                </button>
+              </div>
+            )}
+            {sessionSounds.length === 0 && sessionImages.length === 0 && (
+              <p className="muted small">Adicione itens em Imagens e sons, no menu.</p>
+            )}
+            <ul className="session-media-list">
+              {sessionSounds.map((x) => (
+                <li key={x.id}>
+                  <span>{x.name}</span>
+                  <button type="button" className="btn-primary small" onClick={() => patch({ music: startTrack(x.id, music?.mode, music) })}>
+                    Trilha
+                  </button>
+                  <button type="button" className="btn-outline small" title="Toca uma vez por cima da trilha" onClick={() => patch({ soundEffect: { soundId: x.id, at: Date.now() } })}>
+                    Efeito
+                  </button>
+                </li>
+              ))}
+              {sessionImages.map((img) => (
+                <li key={img.id}>
+                  <span>{img.name}</span>
+                  <button type="button" className="btn-primary small" onClick={() => showHandout(img)}>
+                    Mostrar
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {session?.handout && (
+              <button type="button" className="btn-outline small fullwidth" onClick={() => patch({ handout: null })}>
+                Fechar a imagem para todos
+              </button>
+            )}
+          </section>
         </div>
       )}
     </>
-  );
-}
-
-/** Imagem que o mestre mostra para todos; cada jogador pode fechar a sua. */
-export function SessionHandoutOverlay({ session }) {
-  const { activeHandoutUrl: url, activeHandoutAt: at } = session?.roundTracker || {};
-  const [closedAt, setClosedAt] = useState(null);
-  const open = !!url && closedAt !== (at || url);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e) => e.key === "Escape" && setClosedAt(at || url);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, at, url]);
-
-  if (!open) return null;
-  return (
-    <div className="session-handout-overlay" onClick={() => setClosedAt(at || url)}>
-      <img src={url} alt="Imagem mostrada pelo mestre" className="session-handout-img" />
-      <button type="button" className="btn-outline session-handout-close">Fechar</button>
-    </div>
-  );
-}
-
-/** Lembrete público para jogadores */
-export function SessionPublicReminder({ session }) {
-  const pub = session?.roundTracker?.lastPublicReminder;
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    if (!pub?.text || Date.now() - pub.at > 8000) return;
-    setVisible(true);
-    const t = setTimeout(() => setVisible(false), 8000);
-    return () => clearTimeout(t);
-  }, [pub?.at, pub?.text]);
-
-  if (!visible || !pub?.text) return null;
-  return (
-    <div className="session-public-reminder" key={pub.at}>
-      🔔 {pub.text}
-    </div>
   );
 }

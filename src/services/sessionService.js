@@ -1,5 +1,8 @@
 import {
   collection,
+  orderBy,
+  query,
+  where,
   addDoc,
   setDoc,
   doc,
@@ -12,6 +15,10 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { db } from "../config/firebase";
+import { mergeEntry } from "./campaignService";
+import { logSessionEvent } from "./sessionRollService";
+import { buildDiary } from "../utils/diary";
+import { normalizeScene, sceneSwitchPatch } from "../utils/scenes";
 
 const SESSIONS_COLLECTION = "sessions";
 const TOKENS_SUBCOLLECTION = "tokens";
@@ -51,6 +58,7 @@ export function sessionLastActive(session) {
 
 export function isSessionExpired(session, now = Date.now()) {
   if (!session) return true;
+  if (session.shelved) return false; // guardada pelo mestre: não tem prazo
   const last = sessionLastActive(session);
   return last != null && now - last >= SESSION_IDLE_MS;
 }
@@ -80,13 +88,31 @@ export function leaveSession(sessionId, username) {
   });
 }
 
+const openSessionsQuery = () => query(collection(db, SESSIONS_COLLECTION), where("shelved", "==", false));
+const withId = (d) => ({ id: d.id, ...d.data() });
+
 /** Sessões em andamento, das usadas há menos tempo para as mais antigas. Encerra as vazias no caminho. */
 export async function listOpenSessions() {
-  const snap = await getDocs(collection(db, SESSIONS_COLLECTION));
-  const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  all.filter((s) => isSessionExpired(s)).forEach((s) => deleteSessionFully(s.id).catch(console.error));
+  const all = (await getDocs(openSessionsQuery())).docs.map(withId);
+  all.filter((s) => isSessionExpired(s)).forEach((s) => closeSession(s).catch(console.error));
   return all
     .filter((s) => !isSessionExpired(s))
+    .sort((a, b) => (sessionLastActive(b) || 0) - (sessionLastActive(a) || 0));
+}
+
+/** Sessões de um mestre, abertas e guardadas. */
+export async function listGmSessions(gmUsername) {
+  const snap = await getDocs(query(collection(db, SESSIONS_COLLECTION), where("gmUsername", "==", gmUsername)));
+  const all = snap.docs.map(withId);
+  await Promise.all(
+    all.filter((s) => isSessionExpired(s)).map(async (s) => {
+      const kept = await closeSession(s);
+      if (kept) s.shelved = true;
+      else s.gone = true;
+    })
+  );
+  return all
+    .filter((s) => !s.gone)
     .sort((a, b) => (sessionLastActive(b) || 0) - (sessionLastActive(a) || 0));
 }
 
@@ -116,24 +142,77 @@ export async function deleteSessionFully(sessionId) {
   await deleteDoc(doc(db, SESSIONS_COLLECTION, sessionId));
 }
 
-/**
- * Apaga todas as sessões (ou só as expiradas).
- * @returns {{ deleted: number, ids: string[] }}
- */
-export async function purgeSessions({ onlyExpired = false } = {}) {
-  const snap = await getDocs(collection(db, SESSIONS_COLLECTION));
-  const ids = [];
-  for (const d of snap.docs) {
-    const data = { id: d.id, ...d.data() };
-    if (onlyExpired && !isSessionExpired(data)) continue;
-    await deleteSessionFully(d.id);
-    ids.push(d.id);
+/** Uma sessão de campanha, ou com gravação ainda não baixada, é guardada em vez de apagada. */
+const keepsAfterClosing = (session) => !!(session.campaignId || session.recordingPending);
+
+async function saveDiary(session) {
+  if (!session.campaignId) return;
+  const openedAt = session.openedAt || 0;
+  const snap = await getDocs(query(collection(db, SESSIONS_COLLECTION, session.id, ROLLS_SUBCOLLECTION), orderBy("timestamp")));
+  const auto = buildDiary(snap.docs.map((d) => d.data()).filter((e) => e.timestamp >= openedAt));
+  if (!auto) return;
+  // O id fixo impede diário repetido quando dois aparelhos encerram ao mesmo tempo.
+  await mergeEntry(session.campaignId, `${session.id}-${openedAt}`, {
+    type: "journal",
+    title: session.name || "Sessão",
+    sessionId: session.id,
+    at: openedAt || Date.now(),
+    auto,
+  });
+}
+
+/** Guarda a sessão na gaveta: some da lista e só o mestre entra. */
+export function shelveSession(session) {
+  return updateDoc(doc(db, SESSIONS_COLLECTION, session.id), {
+    shelved: true,
+    shelvedAt: Date.now(),
+    used: !!(session.used || session.openedAt),
+    music: null,
+    paused: false,
+    pauseRequest: null,
+    "recording.active": false,
+  });
+}
+
+/** Abre uma sessão guardada para os jogadores. */
+export function openShelvedSession(sessionId) {
+  return updateDoc(doc(db, SESSIONS_COLLECTION, sessionId), {
+    shelved: false,
+    used: true,
+    openedAt: Date.now(),
+    lastActiveAt: serverTimestamp(),
+  });
+}
+
+/** Encerra: guarda com o diário na campanha ou apaga tudo. Devolve true se foi guardada. */
+export async function closeSession(session) {
+  if (!keepsAfterClosing(session)) {
+    await deleteSessionFully(session.id);
+    return false;
   }
-  return { deleted: ids.length, ids };
+  // O diário é um extra: falhar nele não pode impedir a sessão de ser guardada.
+  await saveDiary(session).catch((err) => console.error("Diário não gerado:", err));
+  await shelveSession(session);
+  return true;
 }
 
 export async function purgeExpiredSessions() {
-  return purgeSessions({ onlyExpired: true });
+  const expired = (await getDocs(openSessionsQuery())).docs.map(withId).filter((s) => isSessionExpired(s));
+  for (const session of expired) await closeSession(session);
+}
+
+/** Copia tokens e áreas de outra sessão, com as mesmas cenas. */
+export async function copySessionContents(fromId, toId, { tokens = true, areas = true } = {}) {
+  const parts = [tokens && TOKENS_SUBCOLLECTION, areas && AREAS_SUBCOLLECTION].filter(Boolean);
+  for (const part of parts) {
+    const snap = await getDocs(collection(db, SESSIONS_COLLECTION, fromId, part));
+    for (let i = 0; i < snap.docs.length; i += 400) {
+      const batch = writeBatch(db);
+      // O mesmo id mantém ligadas as áreas presas a um token.
+      snap.docs.slice(i, i + 400).forEach((d) => batch.set(doc(db, SESSIONS_COLLECTION, toId, part, d.id), d.data()));
+      await batch.commit();
+    }
+  }
 }
 
 /**
@@ -144,58 +223,30 @@ export async function purgeExpiredSessions() {
  */
 export async function createSession(gmUsername, options = {}) {
   const {
-    mapWidth = 20,
-    mapHeight = 15,
     name = "Sessão",
-    backgroundImageUrl = "",
-    mapSequence = null,
+    mapSequence = [],
     selectedImageIds = [],
     selectedSoundIds = [],
     customId = "",
-  } = typeof options === "object" && options !== null
-    ? options
-    : { mapWidth: arguments[1], mapHeight: arguments[2], name: arguments[3] };
+    campaignId = "",
+    shelved = false,
+    sceneFog = {},
+  } = options;
 
-  const firstMap = Array.isArray(mapSequence) && mapSequence.length > 0
-    ? mapSequence[0]
-    : {
-        name: name || "Mapa 1",
-        mapWidth: Number(mapWidth) || 20,
-        mapHeight: Number(mapHeight) || 15,
-        backgroundImageUrl: backgroundImageUrl || "",
-      };
-
-  const sequence = Array.isArray(mapSequence) && mapSequence.length > 0
-    ? mapSequence.map((m, i) => ({
-        name: m.name || `Mapa ${i + 1}`,
-        mapWidth: Number(m.mapWidth) || 20,
-        mapHeight: Number(m.mapHeight) || 15,
-        backgroundImageUrl: m.backgroundImageUrl || "",
-      }))
-    : [{
-        name: firstMap.name || name || "Mapa 1",
-        mapWidth: Number(firstMap.mapWidth) || 20,
-        mapHeight: Number(firstMap.mapHeight) || 15,
-        backgroundImageUrl: firstMap.backgroundImageUrl || "",
-      }];
-
+  const sequence = (mapSequence?.length ? mapSequence : [{ name }]).map(normalizeScene);
   const payload = {
     gmUsername,
     name: name || "Sessão",
-    mapWidth: sequence[0].mapWidth,
-    mapHeight: sequence[0].mapHeight,
-    backgroundImageUrl: sequence[0].backgroundImageUrl || "",
     mapSequence: sequence,
-    currentMapIndex: 0,
-    selectedImageIds: Array.isArray(selectedImageIds) ? selectedImageIds : [],
-    selectedSoundIds: Array.isArray(selectedSoundIds) ? selectedSoundIds : [],
-    roundTracker: {
-      currentRound: 1,
-      currentTurnIndex: 0,
-      turnOrder: [],
-      activeHandoutUrl: "",
-      activeSoundUrl: "",
-    },
+    sceneFog,
+    ...sceneSwitchPatch({ mapSequence: sequence, sceneFog, fogCells: sceneFog[0] || [] }, 0),
+    selectedImageIds,
+    selectedSoundIds,
+    campaignId,
+    shelved,
+    used: !shelved,
+    openedAt: shelved ? 0 : Date.now(),
+    roundTracker: { currentRound: 1, currentTurnIndex: 0, turnOrder: [] },
     createdAt: serverTimestamp(),
     lastActiveAt: serverTimestamp(),
   };
@@ -225,7 +276,7 @@ export async function getSession(sessionId) {
   if (!snap.exists()) return null;
   const data = { id: snap.id, ...snap.data() };
   if (isSessionExpired(data)) {
-    await deleteSessionFully(snap.id).catch(console.error);
+    await closeSession(data).catch(console.error);
     return null;
   }
   return data;
@@ -243,9 +294,10 @@ export function subscribeSession(sessionId, callback, onError) {
         callback(null);
         return;
       }
-      const data = { id: snap.id, ...snap.data() };
+      // Sem a estimativa, a hora que acabou de ser enviada chega vazia e a sessão pareceria vencida.
+      const data = { id: snap.id, ...snap.data({ serverTimestamps: "estimate" }) };
       if (isSessionExpired(data)) {
-        deleteSessionFully(snap.id)
+        closeSession(data)
           .then(() => callback(null))
           .catch((err) => {
             console.error(err);
@@ -263,14 +315,6 @@ export function subscribeSession(sessionId, callback, onError) {
   );
 }
 
-/**
- * Encerra a sessão (remove o documento e subcoleções).
- */
-export async function endSession(sessionId) {
-  if (!sessionId) return;
-  await deleteSessionFully(sessionId);
-}
-
 /** Campos gravados como vieram. */
 const PLAIN_FIELDS = [
   "mapSequence",
@@ -281,6 +325,15 @@ const PLAIN_FIELDS = [
   "lastPing",
   "pauseRequest",
   "paused",
+  "backgroundImageId",
+  "sceneFog",
+  "fogCells",
+  "music",
+  "soundEffect",
+  "handout",
+  "campaignId",
+  "recording",
+  "recordingPending",
 ];
 
 /**
@@ -301,20 +354,12 @@ export async function updateSession(sessionId, data) {
   await updateDoc(sessionRef, update);
 }
 
-/**
- * Troca para um mapa da sequência pelo índice.
- */
-export async function switchSessionMap(sessionId, mapIndex, mapSequence) {
-  const seq = Array.isArray(mapSequence) ? mapSequence : [];
-  const idx = Math.max(0, Math.min(seq.length - 1, Number(mapIndex) || 0));
-  const m = seq[idx];
-  if (!m) return;
-  await updateSession(sessionId, {
-    currentMapIndex: idx,
-    mapWidth: m.mapWidth,
-    mapHeight: m.mapHeight,
-    backgroundImageUrl: m.backgroundImageUrl || "",
-  });
+/** Entra numa cena: mapa, névoa e trilha dela. */
+export async function switchSessionMap(session, index) {
+  const patch = sceneSwitchPatch(session, index);
+  if (!patch) return;
+  await updateSession(session.id, patch);
+  logSessionEvent(session.id, "scene", session.mapSequence[patch.currentMapIndex].name || "Cena", { visibility: "gm" });
 }
 
 export async function updateRoundTracker(sessionId, roundTracker) {
@@ -373,6 +418,7 @@ export async function addToken(sessionId, data) {
     color: data.color || "#6b7280",
     mapIndex,
     image: data.image || "",
+    ...(data.sheetId ? { sheetId: data.sheetId } : {}),
     ...(data.maxHp ? { hp: Number(data.hp ?? data.maxHp), maxHp: Number(data.maxHp) } : {}),
   });
   return ref.id;

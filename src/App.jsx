@@ -12,6 +12,7 @@ import FeedbackHost from "./ui/FeedbackHost";
 import { confirmDialog, notifyError, openDialog, toast } from "./ui/feedback";
 import { UserProvider } from "./context/UserContext";
 import { purgeExpiredSessions } from "./services/sessionService";
+import { logSessionEvent } from "./services/sessionRollService";
 import { forgetLogin, hasRememberedLogin, restoreLogin } from "./services/authService";
 import { isMestreAccount } from "./utils/mestreAccount";
 import { applyLongRest, applyShortRest, MAX_INSPIRATION, getFocus, withFocus } from "./utils/sheetModel";
@@ -27,12 +28,17 @@ import { hasLore, system } from "./systems";
 import "./RPGPlayerEditor.css";
 import "./components/LevelUpRitual.css";
 import "./styles/app.css";
+import "./components/SceneEditor.css";
+import "./components/SessionAlerts.css";
 
 const RulesPage = lazy(() => import("./pages/RulesPage"));
 const LorePage = lazy(() => import("./pages/LorePage"));
 const NotesPage = lazy(() => import("./pages/NotesPage"));
 const GmLibraryPage = lazy(() => import("./pages/GmLibraryPage"));
 const JoinPage = lazy(() => import("./pages/JoinPage"));
+const CampaignsPage = lazy(() => import("./pages/CampaignsPage"));
+const CampaignPage = lazy(() => import("./pages/CampaignPage"));
+const BestiaryPage = lazy(() => import("./pages/BestiaryPage"));
 
 const LEVEL_UP_PULSE_MS = 900;
 
@@ -49,7 +55,7 @@ export default function App() {
   const { sheet, setSheet, sheetRef, commitSheet, characters, replaceCharacter, createCharacter } = store;
 
   const [importExport, setImportExport] = useState({ open: false, mode: "export" });
-  const [sessionWizardOpen, setSessionWizardOpen] = useState(false);
+  const [wizard, setWizard] = useState(null); // { campaignId } com o assistente aberto
   const [levelUpPulse, setLevelUpPulse] = useState(false);
   const [levelUpRitual, setLevelUpRitual] = useState(null); // { from, to } | null
   const levelUpTimerRef = useRef(null);
@@ -70,7 +76,7 @@ export default function App() {
   }, [username]);
 
   useEffect(() => {
-    setSessionWizardOpen(false);
+    setWizard(null);
     setImportExport((s) => (s.open ? { ...s, open: false } : s));
   }, [location.pathname]);
 
@@ -205,6 +211,8 @@ export default function App() {
     leveled.levelUpHistory = [...(leveled.levelUpHistory || []), snapshot];
     setLevelUpRitual(null);
     commitSheet(leveled);
+    const sessionId = location.pathname.match(/^\/session\/([^/]+)/)?.[1];
+    if (sessionId) logSessionEvent(sessionId, "level", `${leveled.name} chegou ao nível ${leveled.level}.`, { roller: username });
     toast(`${leveled.name} chegou ao nível ${leveled.level}!`, "success");
   };
 
@@ -269,6 +277,7 @@ export default function App() {
 
   // Na tela principal o botão de tema fica no menu, para não cobrir o painel de dados.
   const inShell = location.pathname === "/" || location.pathname.startsWith("/session/");
+  const openWizard = (campaignId = "") => setWizard({ campaignId });
   const layoutProps = {
     themeToggle: <ThemeToggle theme={theme} onToggle={toggleTheme} />,
     username,
@@ -284,7 +293,7 @@ export default function App() {
     onUndoLevelUp: handleUndoLevelUp,
     onCopySheet: handleCopySheet,
     onOpenImportExport: (mode) => setImportExport({ open: true, mode }),
-    onOpenSessionWizard: () => setSessionWizardOpen(true),
+    onOpenSessionWizard: openWizard,
   };
 
   return (
@@ -299,6 +308,9 @@ export default function App() {
           <Route path="/" element={<EditorLayout sessionId={null} {...layoutProps} />} />
           <Route path="/session/:sessionId" element={<SessionLayout {...layoutProps} />} />
           <Route path="/join" element={<JoinPage />} />
+          <Route path="/campanhas" element={<CampaignsPage onNewSession={openWizard} />} />
+          <Route path="/campanhas/:campaignId" element={<CampaignPage onNewSession={openWizard} />} />
+          <Route path="/bestiario" element={<BestiaryPage store={store} onDelete={handleDelete} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
@@ -326,13 +338,14 @@ export default function App() {
           onCancel={() => setLevelUpRitual(null)}
         />
       )}
-      {sessionWizardOpen && isMestreAccount(username) && (
+      {wizard && isMestreAccount(username) && (
         <CreateSessionWizard
-          open
-          onClose={() => setSessionWizardOpen(false)}
+          onClose={() => setWizard(null)}
           username={username}
+          campaignId={wizard.campaignId}
+          creatures={characters.filter((c) => c.shelved)}
           onCreated={(id) => {
-            setSessionWizardOpen(false);
+            setWizard(null);
             navigate("/session/" + id);
           }}
         />

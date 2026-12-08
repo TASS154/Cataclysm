@@ -2,6 +2,7 @@ import {
   collection,
   addDoc,
   doc,
+  getDoc,
   updateDoc,
   deleteDoc,
   onSnapshot,
@@ -41,6 +42,11 @@ export function subscribeGmLibrary(username, type, callback) {
     console.error("subscribeGmLibrary error:", err);
     callback([]);
   });
+}
+
+export async function getGmLibraryItem(username, type, id) {
+  const snap = await getDoc(libDocRef(username, type, id));
+  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
 }
 
 export async function addGmLibraryItem(username, type, data) {
