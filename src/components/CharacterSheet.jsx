@@ -3,6 +3,7 @@ import { notifyError } from "../ui/feedback";
 import Tabs from "./Tabs";
 import AbilityCard from "./AbilityCard";
 import Inventory from "./Inventory";
+import { attributeResolver, findDice } from "../utils/dice";
 import { blobToCompressedDataUrl } from "../utils/imageCompress";
 import {
   STAT_LABELS,
@@ -64,6 +65,7 @@ export default function CharacterSheet({
   username,
   characterId,
   onRequestRest,
+  onRollAbility,
   onActivateFocus,
   onConvertFocus,
   onUndoLevelUp,
@@ -256,7 +258,11 @@ export default function CharacterSheet({
     return Math.max(0, Math.floor(baseCost * (1 - reduction)));
   };
 
+  const getAbilityDice = (ability) => findDice(ability.damage, attributeResolver(effectiveStats, STAT_LABELS));
+
   const useAbility = (ability) => {
+    const dice = getAbilityDice(ability);
+    const baseCost = Number(ability.cost) || 0;
     const resourceBar = getResourceBar(ability.type);
     if (!resourceBar) {
       notifyError("Tipo de habilidade inválido.");
@@ -264,14 +270,8 @@ export default function CharacterSheet({
     }
 
     const spendKey = resourceBar === "inata" ? "pe" : resourceBar;
-    if (!canSpendResource(sheet, spendKey)) {
+    if (baseCost > 0 && !canSpendResource(sheet, spendKey)) {
       notifyError("Overheat: este recurso está inutilizável até recuperar pelo menos metade do máximo ou fazer Descanso Longo.");
-      return;
-    }
-
-    const baseCost = typeof ability.cost === "number" ? ability.cost : Number(ability.cost) || 0;
-    if (baseCost <= 0) {
-      notifyError("Esta habilidade não tem custo definido.");
       return;
     }
 
@@ -282,10 +282,9 @@ export default function CharacterSheet({
       return;
     }
 
-    let s = JSON.parse(JSON.stringify(sheet));
-    if (!s.bars) s.bars = {};
-    s.bars[resourceBar] = Math.max(0, currentResource - cost);
-    s = syncOverheatFlags(s);
+    // Rola antes de gastar: com dados ainda na mesa, o uso não vale e nada é descontado.
+    if (dice && !onRollAbility(dice, ability.title)) return;
+
     if (ability.soundUrl) {
       try {
         const audio = new Audio(ability.soundUrl);
@@ -294,6 +293,11 @@ export default function CharacterSheet({
         /* ignore */
       }
     }
+    if (cost <= 0) return;
+    let s = JSON.parse(JSON.stringify(sheet));
+    if (!s.bars) s.bars = {};
+    s.bars[resourceBar] = Math.max(0, currentResource - cost);
+    s = syncOverheatFlags(s);
     onUpdateSheet(s);
     setTimeout(() => onSave(), 0);
   };
@@ -1238,7 +1242,7 @@ export default function CharacterSheet({
                 <div className="form-row">
                   <input
                     type="text"
-                    placeholder="Dano (ex: 1d8)"
+                    placeholder="Dado (ex: 1d8+FIS)"
                     value={newAbility.damage}
                     onChange={(e) => setNewAbility({ ...newAbility, damage: e.target.value })}
                     className="input-new"
@@ -1308,6 +1312,7 @@ export default function CharacterSheet({
                   onUse={useAbility}
                   sheet={sheet}
                   getEffectiveCost={getEffectiveCost}
+                  dice={getAbilityDice(a)}
                 />
               ))}
               {otherAbilities.map((a) => (
@@ -1322,6 +1327,7 @@ export default function CharacterSheet({
                   onUse={useAbility}
                   sheet={sheet}
                   getEffectiveCost={getEffectiveCost}
+                  dice={getAbilityDice(a)}
                 />
               ))}
               {filteredAbilities.length === 0 && !showAddAbilityForm && (

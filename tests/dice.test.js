@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rollFormula, parseFormula, attributeResolver, rollDie } from "../src/utils/dice.js";
+import { findDice, rollFormula, parseFormula, attributeResolver, rollDie } from "../src/utils/dice.js";
 
 const sequence = (...values) => () => values.shift();
 
@@ -35,4 +35,25 @@ test("recusa fórmulas inválidas", () => {
 test("rollDie fica no intervalo", () => {
   const seen = new Set(Array.from({ length: 2000 }, () => rollDie(6)));
   assert.deepEqual([...seen].sort(), [1, 2, 3, 4, 5, 6]);
+});
+
+test("acha o dado no texto livre das habilidades", () => {
+  const resolve = attributeResolver({ fis: 4, inata: 2 }, { fis: "FIS", inata: "Inata" });
+  const cases = {
+    "4d12": "4d12",
+    "2d6 + FIS": "2d6+FIS",
+    "FIS + 2d6": "FIS+2d6",
+    "4d8 + sangramento": "4d8",
+    "4d10 + Inata de dano": "4d10+Inata",
+    "2d6+3 fogo": "2d6+3",
+    "1d8 + 2d6 - 1 (área)": "1d8+2d6-1",
+    "5d8 elétrico (área)": "5d8",
+    "n(2d6)": "2d6",
+    "0d0": "",
+    "0": "",
+    "": "",
+    adapta: "",
+    "pressão contínua / debuff": "",
+  };
+  for (const [text, expected] of Object.entries(cases)) assert.equal(findDice(text, resolve), expected, text);
 });

@@ -88,6 +88,28 @@ export function rollFormula(input, resolve, roller = rollDie) {
   return { dice, modifier, total: total + modifier, natural, formula: String(input).trim() };
 }
 
+const FIRST_DICE = /(?:^|[^a-zà-ú0-9])(\d*d(?:\d+|%)(?:k[hl]\d*)?)(?![a-zà-ú0-9])/i;
+const NEXT_TERM = /^\s*([+-])\s*(\d*d(?:\d+|%)(?:k[hl]\d*)?|\d+|[a-zà-ú_][a-zà-ú_0-9]*)(?![a-zà-ú0-9])/i;
+
+/**
+ * Acha a rolagem num texto livre: "4d8 + sangramento" → "4d8"; "4d10 + Inata de dano" → "4d10+Inata".
+ * Devolve "" quando não há dado para rolar.
+ */
+export function findDice(text, resolve) {
+  const source = String(text || "").trim();
+  const valid = (formula) => parseFormula(formula, resolve).terms?.some((t) => t.type === "dice");
+  if (valid(source)) return source.replace(/\s+/g, "");
+  const first = FIRST_DICE.exec(source);
+  if (!first || !valid(first[1])) return "";
+  let formula = first[1];
+  let rest = source.slice(first.index + first[0].length);
+  for (let m = NEXT_TERM.exec(rest); m && valid(formula + m[1] + m[2]); m = NEXT_TERM.exec(rest)) {
+    formula += m[1] + m[2];
+    rest = rest.slice(m[0].length);
+  }
+  return formula;
+}
+
 /** Procura atributo por chave ou rótulo, sem diferenciar maiúsculas. */
 export function attributeResolver(stats, labels = {}) {
   return (name) => {

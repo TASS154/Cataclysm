@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import CharacterSheet from "./CharacterSheet";
 import DiceRoller from "./DiceRoller";
@@ -13,7 +13,7 @@ import { isMestreAccount } from "../utils/mestreAccount";
 import { RESOURCES, resourceMax } from "../utils/rampageRules";
 import { getEffectiveStats } from "../utils/sheetModel";
 import { hasLore, system } from "../systems";
-import { notifyError } from "../ui/feedback";
+import { notifyError, toast } from "../ui/feedback";
 
 const SAVE_LABEL = { idle: "Salvo automaticamente", saving: "Salvando…", saved: "Salvo", error: "Erro ao salvar" };
 const HP = RESOURCES.find((r) => r.key === "hp");
@@ -200,6 +200,18 @@ export default function EditorLayout({
   }, [feedVisible, lastAt]);
   const unread = feedVisible ? 0 : feed.filter((e) => e.timestamp > seenAt && e.roller !== username).length;
 
+  const diceRef = useRef(null);
+  const diceVisible = side === "dice" && (!isMobile || mobile === "side");
+  /** Rola o dado de uma habilidade. Devolve false se ainda houver dados rolando. */
+  const rollAbility = (formula, title) => {
+    if (diceRef.current.isRolling()) return false;
+    diceRef.current.roll(formula, `${title || "Habilidade"}: ${formula}`).then((roll) => {
+      if (roll?.error) notifyError(roll.error);
+      else if (roll && !diceVisible) toast(`${title || "Habilidade"}: ${roll.total} (${formula})`, "success");
+    });
+    return true;
+  };
+
   const quickSession = async () => {
     setCreatingSession(true);
     try {
@@ -362,6 +374,7 @@ export default function EditorLayout({
               username={username}
               characterId={sheet.id}
               onRequestRest={onRequestRest}
+              onRollAbility={rollAbility}
               onActivateFocus={onActivateFocus}
               onConvertFocus={onConvertFocus}
               onUndoLevelUp={onUndoLevelUp}
@@ -398,6 +411,7 @@ export default function EditorLayout({
         {/* Os dois ficam montados para não perder a rolagem nem o texto ao alternar. */}
         <div hidden={side !== "dice"}>
           <DiceRoller
+            ref={diceRef}
             sheet={sheet}
             effectiveStats={effectiveStats}
             onCommitSheet={hasSheet ? commitSheet : null}

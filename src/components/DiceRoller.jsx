@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { MAX_DICE, attributeResolver, dieSides, parseFormula, rollDie } from "../utils/dice";
 import { DICE_MODES, getDiceMode, preloadDice, rollDice, setDiceMode } from "../dice/rollDice";
 import { getRollHistory, saveRollToHistory } from "../services/rollHistoryService";
@@ -50,7 +50,7 @@ function Die({ die, delay, animate }) {
   );
 }
 
-export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, username, sessionId }) {
+export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, username, sessionId, ref }) {
   const stats = effectiveStats || sheet?.stats || {};
   const shortcuts = sheet?.diceShortcuts || [];
   const power = sheet?.pendingRollPower || null;
@@ -194,6 +194,16 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
     present(roll, { label });
     return "";
   };
+
+  // Para a ficha rolar o dado de uma habilidade por aqui.
+  useImperativeHandle(ref, () => ({
+    isRolling: () => rollingRef.current,
+    roll: async (text, label) => {
+      const roll = await throwFormula(text);
+      if (roll && !roll.error) present(roll, { label });
+      return roll;
+    },
+  }));
 
   const rollShortcut = async (sc) => {
     // Atalhos antigos guardam o atributo à parte da fórmula.

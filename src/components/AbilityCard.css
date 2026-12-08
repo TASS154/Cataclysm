@@ -234,3 +234,11 @@
   justify-content: flex-end;
 }
 
+
+/* Sem isto o nome não encolhe e empurra o botão Usar para fora da tela no celular. */
+.ability-title { min-width: 0; }
+.ability-header > button { flex-shrink: 0; }
+@media (max-width: 600px) {
+  .ability-bottom { flex-direction: column; align-items: stretch; }
+  .ability-bottom .ability-mini { width: 100%; max-width: none; flex: none; }
+}

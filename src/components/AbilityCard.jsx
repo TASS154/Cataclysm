@@ -21,7 +21,8 @@ export default function AbilityCard({
   onSave,
   onUse,
   sheet,
-  getEffectiveCost
+  getEffectiveCost,
+  dice, // rolagem achada no campo Dado, ou ""
 }) {
   const getResourceBar = (abilityType) => {
     if (abilityType === "inata") return "inata";
@@ -43,8 +44,10 @@ export default function AbilityCard({
   const currentResource = sheet?.bars?.[resourceBar] || 0;
   const spendKey = resourceBar === "inata" ? "pe" : resourceBar;
   const overheatBlocked = resourceBar && !canSpendResource(sheet, spendKey);
-  const canUse = baseCost > 0 && currentResource >= cost && !overheatBlocked;
-  const costLabel = cost !== baseCost ? `${cost} (${baseCost} base)` : `${cost}`;
+  const canUse = baseCost <= 0 || (currentResource >= cost && !overheatBlocked);
+  const useHint = [baseCost > 0 && `gasta ${cost !== baseCost ? `${cost} (${baseCost} base)` : cost} de ${getResourceName(ability.type)}`, dice && `rola ${dice}`]
+    .filter(Boolean)
+    .join(" e ");
   const [isExpanded, setIsExpanded] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [editData, setEditData] = useState(ability);
@@ -87,17 +90,17 @@ export default function AbilityCard({
           >
             ⓘ
           </button>
-          {baseCost > 0 && onUse && (
+          {(baseCost > 0 || dice) && onUse && (
             <button
               className="ability-use-btn"
               onClick={() => onUse(ability)}
               disabled={!canUse}
               aria-label="Usar habilidade"
               title={
-                overheatBlocked
-                  ? "Overheat: recurso bloqueado"
-                  : canUse
-                    ? `Usar (gasta ${costLabel} de ${getResourceName(ability.type)})`
+                canUse
+                  ? `Usar (${useHint})`
+                  : overheatBlocked
+                    ? "Overheat: recurso bloqueado"
                     : `Recurso insuficiente (${currentResource}/${cost})`
               }
             >
@@ -128,7 +131,7 @@ export default function AbilityCard({
               <input
                 className="ability-mini"
                 value={ability.damage || ""}
-                placeholder="Dano (ex: 1d8)"
+                placeholder="Dado (ex: 1d8+FIS)"
                 onChange={(e) => onUpdate(ability.id, { damage: e.target.value })}
                 onBlur={onSave}
               />
@@ -202,13 +205,13 @@ export default function AbilityCard({
                 />
               </div>
               <div className="form-group">
-                <label>Dano</label>
+                <label>Dado (rola ao usar)</label>
                 <input
                   type="text"
                   value={editData.damage || ""}
                   onChange={(e) => setEditData({ ...editData, damage: e.target.value })}
                   className="input-login"
-                  placeholder="ex: 1d8+2"
+                  placeholder="ex: 1d8+2 ou 2d6+FIS"
                 />
               </div>
               <div className="form-group">

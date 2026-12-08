@@ -1,7 +1,22 @@
 /** Versão exibida no badge de novidades (login). Incremente a cada release. */
-export const APP_CHANGELOG_VERSION = "3.1.0";
+export const APP_CHANGELOG_VERSION = "3.2.0";
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: "3.2.0",
+    date: "2026-12-08",
+    title: "Habilidades rolam o dado",
+    sections: [
+      {
+        heading: "Novidades",
+        items: [
+          "Nas habilidades, o campo «Dano» agora se chama «Dado». Ao clicar em Usar, ele rola sozinho e aparece na mesa.",
+          "Aceita atributos, como 2d6+FIS, e texto junto, como 4d8 + sangramento.",
+          "Habilidades com dado e sem custo também têm o botão Usar.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.1.0",
     date: "2026-12-08",
