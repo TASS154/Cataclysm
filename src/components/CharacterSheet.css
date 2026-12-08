@@ -778,3 +778,4 @@
 .effect-add-form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
 .focus-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 4px 0; }
 .focus-row > span { min-width: 130px; }
+.stat-mod { margin-top: 2px; font-size: 14px; font-weight: 700; color: var(--text-secondary); }

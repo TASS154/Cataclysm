@@ -24,7 +24,8 @@ import {
   undoLastLevelUp,
 } from "./utils/rampageRules";
 import { buildExportPayload, normalizeAbilities, normalizeTraits } from "./utils/sheetIO";
-import { hasLore, system } from "./systems";
+import { refreshActiveSystem } from "./services/systemService";
+import { hasLore, isFromActiveSystem, system } from "./systems";
 import "./RPGPlayerEditor.css";
 import "./components/LevelUpRitual.css";
 import "./styles/app.css";
@@ -39,6 +40,8 @@ const JoinPage = lazy(() => import("./pages/JoinPage"));
 const CampaignsPage = lazy(() => import("./pages/CampaignsPage"));
 const CampaignPage = lazy(() => import("./pages/CampaignPage"));
 const BestiaryPage = lazy(() => import("./pages/BestiaryPage"));
+const SystemsPage = lazy(() => import("./pages/SystemsPage"));
+const SystemEditorPage = lazy(() => import("./pages/SystemEditorPage"));
 
 const LEVEL_UP_PULSE_MS = 900;
 
@@ -74,6 +77,18 @@ export default function App() {
     if (!username) return;
     purgeExpiredSessions().catch((err) => console.warn("Falha ao limpar sessões expiradas:", err));
   }, [username]);
+
+  useEffect(() => {
+    refreshActiveSystem()
+      .then((changed) => {
+        if (!changed) return;
+        toast(`As regras de ${system.name} foram atualizadas.`, "info", {
+          duration: 20000,
+          action: { label: "Recarregar", onClick: () => window.location.reload() },
+        });
+      })
+      .catch((err) => console.warn("Não foi possível conferir as regras:", err));
+  }, []);
 
   useEffect(() => {
     setWizard(null);
@@ -311,6 +326,8 @@ export default function App() {
           <Route path="/campanhas" element={<CampaignsPage onNewSession={openWizard} />} />
           <Route path="/campanhas/:campaignId" element={<CampaignPage onNewSession={openWizard} />} />
           <Route path="/bestiario" element={<BestiaryPage store={store} onDelete={handleDelete} />} />
+          <Route path="/sistemas" element={<SystemsPage onBeforeSwitch={store.saveSheet} />} />
+          <Route path="/sistemas/:systemId" element={<SystemEditorPage onBeforeSwitch={store.saveSheet} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
@@ -343,7 +360,7 @@ export default function App() {
           onClose={() => setWizard(null)}
           username={username}
           campaignId={wizard.campaignId}
-          creatures={characters.filter((c) => c.shelved)}
+          creatures={characters.filter((c) => c.shelved && isFromActiveSystem(c))}
           onCreated={(id) => {
             setWizard(null);
             navigate("/session/" + id);

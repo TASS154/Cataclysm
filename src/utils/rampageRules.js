@@ -1,5 +1,6 @@
 /** Núcleo mecânico — fórmulas e migração de ficha. Os dados vêm de system.sheet (pacote ativo). */
 import { system } from "../systems";
+import { attributeResolver, rollDie } from "./dice";
 
 const SHEET = system.sheet;
 
@@ -7,18 +8,27 @@ export const CORE_STATS = SHEET.attributes.filter((a) => a.core).map((a) => a.ke
 export const SPECIAL_STATS = SHEET.attributes.filter((a) => !a.core).map((a) => a.key);
 export const ALL_STATS = SHEET.attributes.map((a) => a.key);
 export const STAT_LABELS = Object.fromEntries(SHEET.attributes.map((a) => [a.key, a.label]));
-export const EMPTY_STATS = Object.fromEntries(ALL_STATS.map((k) => [k, 0]));
+export const EMPTY_STATS = Object.fromEntries(SHEET.attributes.map((a) => [a.key, Number(a.initial) || 0]));
 export const RESOURCES = SHEET.resources;
+export const LEVEL_UP = SHEET.levelUp;
+export const ABILITY_TYPES = SHEET.abilityTypes;
+/** Exemplo para os campos de dado, com um atributo que existe no sistema. */
+export const DICE_EXAMPLE = CORE_STATS.length ? `1d8+${STAT_LABELS[CORE_STATS[0]]}` : "1d8+2";
 
-/** Campos de magia do Cataclysm (ainda não migrado para o pacote). */
-export const MAGIC_FIELDS = [
-  "Manipulação",
-  "Invocação",
-  "Conjuração",
-  "Transmutação",
-  "Abjuração",
-  "Metamagia",
-];
+/** Tipo de uma habilidade. Um tipo que o sistema não tem (mais) conta como o primeiro. */
+export const abilityType = (value) => ABILITY_TYPES.find((t) => t.value === value) || ABILITY_TYPES[0];
+
+/** Quanto um atributo soma na rolagem: o próprio valor, ou a conta do sistema (ex.: (valor − 10) ÷ 2). */
+export const rollModifier = (value) => (SHEET.rollValue ? SHEET.rollValue(Number(value) || 0) : Number(value) || 0);
+
+/** Lê os atributos de uma ficha dentro de fórmulas de dado. */
+export function statResolver(stats) {
+  const find = attributeResolver(stats, STAT_LABELS);
+  return (name) => {
+    const value = find(name);
+    return value === null ? null : rollModifier(value);
+  };
+}
 
 const clone = (o) => (typeof structuredClone === "function" ? structuredClone(o) : JSON.parse(JSON.stringify(o)));
 
@@ -27,13 +37,13 @@ export function hasLegacyStats(stats = {}) {
 }
 
 /**
- * Converte atributos de formatos antigos (definido pelo pacote) e preenche os que faltam com 0.
+ * Converte atributos de formatos antigos (definido pelo pacote) e preenche os que faltam com o valor inicial.
  * As chaves que este sistema não conhece são mantidas: podem ser de uma versão antiga ou de
  * outro sistema, e `stats` é gravado inteiro.
  */
 export function migrateStats(stats = {}) {
   const known = SHEET.migrateLegacyStats(stats) || stats;
-  return { ...stats, ...Object.fromEntries(ALL_STATS.map((k) => [k, Number(known[k]) || 0])) };
+  return { ...stats, ...Object.fromEntries(ALL_STATS.map((k) => [k, known[k] == null ? EMPTY_STATS[k] : Number(known[k]) || 0])) };
 }
 
 export function floor(n) {
@@ -44,6 +54,9 @@ export function floor(n) {
 export function getResource(name) {
   return RESOURCES.find((r) => r.key === name || r.overheat === name || (r.aliases || []).includes(name)) || null;
 }
+
+/** Nome curto da barra, para custos e avisos. */
+export const resourceName = (r) => r?.overheatLabel || r?.label || "";
 
 /** Máximo padrão (sem valor salvo na ficha). */
 export function resourceDefaultMax(res, sheet, level = Number(sheet?.level) || 1) {
@@ -148,26 +161,23 @@ export function woundTier(damage, maxHp) {
   return null;
 }
 
-export function rollD12() {
-  return 1 + Math.floor(Math.random() * 12);
-}
-
 /**
- * Rola os d12 do level-up sem aplicar na ficha.
+ * Rola os dados de vida do level-up sem aplicar na ficha.
  * @returns {{ rolls: Array<{kind:string,value:number}>, gain: number, diceCount: number, steps: number, fisDelta: number }}
  */
 export function rollLevelUpDice(fromLevel, toLevel, fisDelta = 0) {
   const steps = Math.max(0, (Number(toLevel) || 0) - (Number(fromLevel) || 0));
   const fisGain = Math.max(0, Math.floor(Number(fisDelta) || 0));
   const rolls = [];
+  if (!LEVEL_UP.die) return { rolls, gain: 0, diceCount: 0, steps, fisDelta: fisGain };
   let gain = 0;
   for (let i = 0; i < steps; i++) {
-    const v = rollD12();
+    const v = rollDie(LEVEL_UP.die);
     rolls.push({ kind: "level", value: v });
     gain += v;
   }
   for (let i = 0; i < fisGain; i++) {
-    const v = rollD12();
+    const v = rollDie(LEVEL_UP.die);
     rolls.push({ kind: "fis", value: v });
     gain += v;
   }
@@ -175,8 +185,9 @@ export function rollLevelUpDice(fromLevel, toLevel, fisDelta = 0) {
 }
 
 /**
- * Level-up PV: (níveis ganhos + ΔFIS base) d12 → maxHp e hp.
- * Não usa FIS total nem bônus de modos — só o delta de FIS base ganho neste level-up.
+ * Level-up PV: (níveis ganhos + Δ do atributo de vida) dados de vida → maxHp e hp.
+ * Não usa o total do atributo nem bônus de modos — só o que foi ganho na base neste level-up.
+ * Sem dado de vida, o máximo segue a conta do sistema e a vida atual sobe junto com ele.
  * Também atualiza máximos PE/Éter/Vigor por nível.
  *
  * @param {object} sheet
@@ -222,16 +233,21 @@ export function applyLevelUpHp(sheet, fromLevel, toLevel, { fisDelta = 0, rolls:
     snapshot[`${r.maxKey}Before`] = Number(s.bars[r.maxKey]) || (Number(fromLevel) || 1) * r.perLevel;
   }
 
-  const newMax = oldMax + gain;
-  s.bars.maxHp = newMax;
-  s.bars.hp = Math.min(newMax, oldHp + gain);
   s.level = Number(toLevel) || s.level;
+  if (LEVEL_UP.die) {
+    const newMax = oldMax + gain;
+    s.bars.maxHp = newMax;
+    s.bars.hp = Math.min(newMax, oldHp + gain);
+  } else {
+    const hp = getResource("hp");
+    const before = resourceMax(hp, sheet);
+    const after = resourceMax(hp, s);
+    snapshot.maxHpBefore = Number(s.bars.maxHp) || 0;
+    s.bars.hp = Math.min(after, oldHp + Math.max(0, after - before));
+  }
   for (const r of perLevelRes) s.bars[r.maxKey] = (Number(toLevel) || 1) * r.perLevel;
   return { sheet: s, rolls, gain, fromLevel, toLevel, fisDelta: fisGain, diceCount: rolls.length, snapshot };
 }
-
-/** Pontos livres por nível (além do +1 automático no atributo inicial). */
-export const LEVEL_UP_FREE_POINTS = 3;
 
 /**
  * Fichas já em campanha (lvl >= este valor) não precisam ter initialStat
@@ -242,7 +258,7 @@ export const LEGACY_INITIAL_STAT_MIN_LEVEL = 10;
 export function needsInitialStatBeforeLevelUp(sheet) {
   const level = Number(sheet?.level) || 0;
   const initial = (sheet?.characterInfo || {}).initialStat;
-  if (CORE_STATS.includes(initial)) return false;
+  if (!LEVEL_UP.auto || CORE_STATS.includes(initial)) return false;
   if (level >= LEGACY_INITIAL_STAT_MIN_LEVEL) return false;
   return true;
 }
@@ -276,7 +292,8 @@ export function undoLastLevelUp(sheet) {
     s.bars.maxHp = Math.max(0, (Number(s.bars.maxHp) || 0) - gain);
   }
   if (last.hpBefore != null) {
-    s.bars.hp = Math.min(Number(s.bars.maxHp) || 0, Number(last.hpBefore) || 0);
+    // maxHpBefore 0: o máximo não era gravado, seguia a conta do sistema.
+    s.bars.hp = last.maxHpBefore === 0 ? Number(last.hpBefore) || 0 : Math.min(Number(s.bars.maxHp) || 0, Number(last.hpBefore) || 0);
   } else {
     s.bars.hp = Math.min(Number(s.bars.maxHp) || 0, Math.max(0, (Number(s.bars.hp) || 0) - gain));
   }

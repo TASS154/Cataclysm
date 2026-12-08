@@ -81,6 +81,28 @@ export const sheet = {
     },
   ],
 
+  /** Tipos de habilidade e a barra que cada um gasta. `fields`: campos de magia; o dominado custa menos. */
+  abilityTypes: [
+    { value: "inata", label: "Inata", resource: "inata" },
+    {
+      value: "magia",
+      label: "Magia",
+      resource: "vigor",
+      fields: [
+        { value: "metamagia", label: "Metamagia" },
+        { value: "manipulacao", label: "Manipulação" },
+        { value: "invocacao", label: "Invocação" },
+        { value: "conjuracao", label: "Conjuração" },
+        { value: "transmutacao", label: "Transmutação" },
+        { value: "abjuracao", label: "Abjuração" },
+      ],
+    },
+    { value: "arte", label: "Arte Divina", resource: "ether" },
+  ],
+
+  /** Por nível: 3 pontos livres, +1 no atributo inicial e 1d12 de PV, mais 1d12 por ponto ganho em FIS. */
+  levelUp: { points: 3, auto: 1, die: 12, hpAttribute: "fis" },
+
   /** Valores iniciais de uma ficha nova (atributos começam em 0). */
   newSheet: {
     level: 3,

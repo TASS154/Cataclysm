@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { updateSession } from "../services/sessionService";
+import { switchSystem } from "../services/systemService";
+import { system } from "../systems";
 import { getCurrentParticipant, normalizeRoundTracker } from "../utils/roundTracker";
 import { STAT_LABELS } from "../utils/rampageRules";
 import { notifyError } from "../ui/feedback";
@@ -106,6 +108,17 @@ export default function SessionAlerts({ sessionId, session, isGM, username, feed
           </button>
           <button type="button" className="btn-outline" onClick={() => patch({ pauseRequest: null })}>
             Já vi
+          </button>
+        </div>
+      )}
+      {session.systemId && session.systemId !== system.id && (
+        <div className="session-alert">
+          <span>
+            <strong>Esta mesa usa {session.systemName || "outro sistema"}</strong>
+            <small>Você está com {system.name}. A página recarrega ao trocar.</small>
+          </span>
+          <button type="button" className="btn-primary" onClick={() => switchSystem(session.systemId).catch((err) => notifyError(err.message))}>
+            Trocar
           </button>
         </div>
       )}

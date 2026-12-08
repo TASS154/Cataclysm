@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { RESOURCES, resourceMax } from "../utils/rampageRules";
+import { isFromActiveSystem } from "../systems";
 import { confirmDialog, notifyError, toast } from "../ui/feedback";
 
 const HP = RESOURCES.find((r) => r.key === "hp");
@@ -12,7 +13,7 @@ export default function BestiaryPage({ store, onDelete }) {
   const [name, setName] = useState("");
   const [hp, setHp] = useState("");
   const [filter, setFilter] = useState("");
-  const shelved = characters.filter((c) => c.shelved);
+  const shelved = characters.filter((c) => c.shelved && isFromActiveSystem(c));
   const shown = shelved
     .filter((c) => String(c.name || "").toLowerCase().includes(filter.toLowerCase()))
     .sort((a, b) => String(a.name).localeCompare(String(b.name), "pt-BR"));

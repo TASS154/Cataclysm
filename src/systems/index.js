@@ -3,26 +3,41 @@
  *
  * Para adicionar um sistema: crie src/systems/<id>/index.js e registre-o em PACKS.
  * O sistema ativo é escolhido, nesta ordem, por:
- *   1. localStorage "rpgSystem" (útil para testar: localStorage.rpgSystem = "exemplo")
+ *   1. localStorage "rpgSystem" (pacote daqui, ou sistema criado pela tela e guardado em "rpgSystemData")
  *   2. variável de build VITE_RPG_SYSTEM (arquivo .env)
  *   3. DEFAULT_SYSTEM
  */
 import cataclysm from "./cataclysm";
 import exemplo from "./exemplo";
+import { buildPack } from "./custom";
 
 export const PACKS = { [cataclysm.id]: cataclysm, [exemplo.id]: exemplo };
 export const DEFAULT_SYSTEM = "cataclysm";
 
-function readChoice() {
+const CHOICE_KEY = "rpgSystem";
+const DATA_KEY = "rpgSystemData";
+
+/** Cópia local do sistema criado pela tela: o app abre com ela, sem esperar o banco. */
+export function cachedSystem() {
   try {
-    const stored = typeof localStorage !== "undefined" && localStorage.getItem("rpgSystem");
-    if (stored && PACKS[stored]) return stored;
+    return JSON.parse(localStorage.getItem(DATA_KEY)) || null;
   } catch {
-    /* localStorage indisponível */
+    return null;
   }
-  const fromEnv = import.meta.env?.VITE_RPG_SYSTEM;
-  if (fromEnv && PACKS[fromEnv]) return fromEnv;
-  return DEFAULT_SYSTEM;
+}
+
+export const cacheSystem = (data) => localStorage.setItem(DATA_KEY, JSON.stringify(data));
+
+function readPack() {
+  try {
+    const stored = typeof localStorage !== "undefined" && localStorage.getItem(CHOICE_KEY);
+    if (stored && PACKS[stored]) return PACKS[stored];
+    const data = stored && cachedSystem();
+    if (data?.id === stored) return buildPack(data);
+  } catch (err) {
+    console.warn("Sistema de regras salvo não pôde ser aberto:", err);
+  }
+  return PACKS[import.meta.env?.VITE_RPG_SYSTEM] || PACKS[DEFAULT_SYSTEM];
 }
 
 const EMPTY = { sections: [], highlightPatterns: [] };
@@ -42,7 +57,10 @@ export function normalizeSheetDef(def = {}) {
   return {
     migrateLegacyStats: () => null,
     derived: [],
+    rollValue: null,
+    abilityTypes: [{ value: "habilidade", label: "Habilidades", resource: null }],
     ...def,
+    levelUp: { points: 3, auto: 1, die: 12, hpAttribute: null, ...def.levelUp },
     attributes,
     resources,
     newSheet: { level: 1, bars: {}, ...def.newSheet },
@@ -62,14 +80,26 @@ function normalize(pack) {
 }
 
 /** Pacote ativo, já com campos opcionais preenchidos. */
-export const system = normalize(PACKS[readChoice()]);
+export const system = normalize(readPack());
 
 /** A página de lore só existe quando o pacote traz seções. */
 export const hasLore = system.lore.sections.length > 0;
 
+/** Texto claro ou escuro, o que der mais contraste sobre a cor (#rrggbb). */
+export function readableOn(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? "#0b1020" : "#ffffff";
+}
+
 /** Cores do pacote: viram variáveis CSS que valem para o app inteiro. */
 export function applySystemTheme(root = document.documentElement) {
-  if (system.theme.accent) root.style.setProperty("--accent", system.theme.accent);
+  if (system.theme.accent) {
+    root.style.setProperty("--accent", system.theme.accent);
+    root.style.setProperty("--on-accent", readableOn(system.theme.accent));
+  }
   if (system.theme.accent2) root.style.setProperty("--accent-2", system.theme.accent2);
 }
 
@@ -77,8 +107,13 @@ export function listSystems() {
   return Object.values(PACKS).map(({ id, name, description }) => ({ id, name, description }));
 }
 
-export function setActiveSystem(id) {
-  if (!PACKS[id]) throw new Error(`Sistema desconhecido: ${id}`);
-  localStorage.setItem("rpgSystem", id);
+/** Use `switchSystem` (systemService), que também busca os sistemas criados pela tela. */
+export function activateSystem(id) {
+  if (!PACKS[id] && cachedSystem()?.id !== id) throw new Error(`Sistema desconhecido: ${id}`);
+  localStorage.setItem(CHOICE_KEY, id);
   window.location.reload();
 }
+
+/** Sistema a que uma ficha pertence. As fichas anteriores a este campo são todas do sistema padrão. */
+export const sheetSystemId = (sheet) => sheet?.systemId || DEFAULT_SYSTEM;
+export const isFromActiveSystem = (sheet) => sheetSystemId(sheet) === system.id;

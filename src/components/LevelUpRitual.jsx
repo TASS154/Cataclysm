@@ -3,14 +3,14 @@ import { notifyError } from "../ui/feedback";
 import {
   CORE_STATS,
   STAT_LABELS,
-  LEVEL_UP_FREE_POINTS,
+  LEVEL_UP,
   rollLevelUpDice,
 } from "../utils/rampageRules";
 import "./LevelUpRitual.css";
 
 /**
- * Overlay de level-up: 3 pontos livres por nível + 1 automático no atributo inicial.
- * Após confirmar alocação, anima os d12 e só então chama onConfirm.
+ * Overlay de level-up: pontos livres, bônus no atributo inicial e dado de vida, conforme o sistema.
+ * Após confirmar a alocação, anima os dados e só então chama onConfirm.
  */
 export default function LevelUpRitual({
   open,
@@ -24,8 +24,8 @@ export default function LevelUpRitual({
   onCancel,
 }) {
   const levelsGained = Math.max(0, (Number(toLevel) || 0) - (Number(fromLevel) || 0));
-  const freeBudget = levelsGained * LEVEL_UP_FREE_POINTS;
-  const autoBudget = levelsGained;
+  const freeBudget = CORE_STATS.length ? levelsGained * LEVEL_UP.points : 0;
+  const autoBudget = levelsGained * LEVEL_UP.auto;
 
   const [chosenInitial, setChosenInitial] = useState(
     CORE_STATS.includes(initialStat) ? initialStat : ""
@@ -51,7 +51,7 @@ export default function LevelUpRitual({
     return d;
   }, [alloc, autoKey, autoBudget]);
 
-  const fisDelta = totalDelta.fis || 0;
+  const fisDelta = totalDelta[LEVEL_UP.hpAttribute] || 0; // pontos no atributo que dá vida
   const dicePreview = levelsGained + Math.max(0, fisDelta);
 
   useEffect(() => {
@@ -67,7 +67,7 @@ export default function LevelUpRitual({
         setDisplayRolls((prev) =>
           prev.map((p, idx) =>
             idx === i && p.spinning
-              ? { ...p, value: 1 + Math.floor(Math.random() * 12) }
+              ? { ...p, value: 1 + Math.floor(Math.random() * LEVEL_UP.die) }
               : p
           )
         );
@@ -120,7 +120,7 @@ export default function LevelUpRitual({
       notifyError("Defina o atributo inicial na aba INFO antes do level-up.");
       return;
     }
-    if (!autoKey) {
+    if (autoBudget > 0 && !autoKey) {
       notifyError("Escolha o atributo inicial antes de confirmar o level-up.");
       return;
     }
@@ -132,6 +132,10 @@ export default function LevelUpRitual({
       onInitialStatChange(chosenInitial);
     }
     const rolled = rollLevelUpDice(fromLevel, toLevel, fisDelta);
+    if (!rolled.rolls.length) {
+      onConfirm({ deltas: totalDelta, fisDelta, chosenInitial, rolls: [], gain: 0 });
+      return;
+    }
     setFinalRolls(rolled.rolls);
     setFinalGain(rolled.gain);
     setPhase("rolling");
@@ -163,11 +167,11 @@ export default function LevelUpRitual({
         {phase === "alloc" && (
           <>
             <p className="levelup-hint">
-              Distribua <strong>{freeBudget}</strong> ponto(s) livres.
-              Mais <strong>{autoBudget}</strong> vai automaticamente para o atributo inicial.
+              {freeBudget > 0 && <>Distribua <strong>{freeBudget}</strong> ponto(s) livres. </>}
+              {autoBudget > 0 && <>Mais <strong>{autoBudget}</strong> vai automaticamente para o atributo inicial.</>}
             </p>
 
-            <div className="levelup-initial">
+            {autoBudget > 0 && <div className="levelup-initial">
               <label htmlFor="levelup-initial-stat">Atributo inicial</label>
               <select
                 id="levelup-initial-stat"
@@ -193,13 +197,13 @@ export default function LevelUpRitual({
                   Personagens novos precisam definir o atributo inicial na aba INFO.
                 </span>
               )}
-            </div>
+            </div>}
 
-            <div className="levelup-remaining">
+            {freeBudget > 0 && <div className="levelup-remaining">
               Pontos livres restantes: <strong>{remaining}</strong> / {freeBudget}
-            </div>
+            </div>}
 
-            <div className="levelup-stats">
+            {freeBudget + autoBudget > 0 && <div className="levelup-stats">
               {CORE_STATS.map((k) => {
                 const base = Number(baseStats?.[k]) || 0;
                 const free = Number(alloc[k]) || 0;
@@ -243,17 +247,17 @@ export default function LevelUpRitual({
                   </div>
                 );
               })}
-            </div>
+            </div>}
 
-            <div className="levelup-preview">
-              PV: rolará <strong>{dicePreview}d12</strong>
+            {LEVEL_UP.die > 0 && <div className="levelup-preview">
+              PV: rolará <strong>{dicePreview}d{LEVEL_UP.die}</strong>
               <span className="muted">
                 {" "}
                 ({levelsGained} do nível
-                {fisDelta > 0 ? ` + ${fisDelta} do FIS` : ""}
+                {fisDelta > 0 ? ` + ${fisDelta} de ${STAT_LABELS[LEVEL_UP.hpAttribute]}` : ""}
                 ; modos não contam)
               </span>
-            </div>
+            </div>}
 
             <div className="levelup-actions">
               <button type="button" className="btn-outline" onClick={onCancel}>
@@ -264,12 +268,12 @@ export default function LevelUpRitual({
                 className="btn-primary"
                 onClick={startRolling}
                 disabled={
-                  !autoKey ||
+                  (autoBudget > 0 && !autoKey) ||
                   remaining > 0 ||
                   (requireInitialInInfo && !CORE_STATS.includes(initialStat) && !autoKey)
                 }
               >
-                Rolar PV e confirmar
+                {LEVEL_UP.die ? "Rolar PV e confirmar" : "Confirmar"}
               </button>
             </div>
           </>
@@ -287,7 +291,7 @@ export default function LevelUpRitual({
                 >
                   <span className="levelup-die-value">{r.value}</span>
                   <span className="levelup-die-label">
-                    {r.kind === "fis" ? "FIS" : "LVL"}
+                    {r.kind === "fis" ? STAT_LABELS[LEVEL_UP.hpAttribute] : "LVL"}
                   </span>
                 </div>
               ))}

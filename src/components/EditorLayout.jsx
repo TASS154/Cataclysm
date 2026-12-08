@@ -14,13 +14,13 @@ import { useSessionPresence } from "../hooks/useSessionPresence";
 import { requestPause } from "../services/pauseRequest";
 import { joinCampaign } from "../services/campaignService";
 import { createSession } from "../services/sessionService";
+import { switchSystem } from "../services/systemService";
 import { isMestreAccount } from "../utils/mestreAccount";
-import { RESOURCES, STAT_LABELS, resourceMax } from "../utils/rampageRules";
+import { RESOURCES, resourceMax, statResolver } from "../utils/rampageRules";
 import { buildUpdatedSheet, getEffectiveStats } from "../utils/sheetModel";
-import { attributeResolver } from "../utils/dice";
 import { RollContext } from "../context/RollContext";
-import { hasLore, system } from "../systems";
-import { notifyError, toast } from "../ui/feedback";
+import { hasLore, isFromActiveSystem, sheetSystemId, system } from "../systems";
+import { confirmDialog, notifyError, toast } from "../ui/feedback";
 
 const SAVE_LABEL = { idle: "Salvo automaticamente", saving: "Salvando…", saved: "Salvo", error: "Erro ao salvar" };
 const HP = RESOURCES.find((r) => r.key === "hp");
@@ -196,7 +196,9 @@ export default function EditorLayout({
   onOpenSessionWizard,
 }) {
   const navigate = useNavigate();
-  const { sheet, setSheet, commitSheet, saveSheet, characters, loading } = store;
+  const { sheet, setSheet, commitSheet, saveSheet, loading } = store;
+  const characters = store.characters.filter(isFromActiveSystem);
+  const foreign = store.characters.filter((c) => !isFromActiveSystem(c));
   const effectiveStats = useMemo(() => getEffectiveStats(sheet), [sheet]);
   const { session, isGM, feed } = useSessionFeed(sessionId, username);
   useSessionPresence(sessionId, username, !!session);
@@ -238,7 +240,7 @@ export default function EditorLayout({
     if (roll && !diceVisible) toast(`${roll.label}: ${roll.total}`, "success");
   };
   const rollFromSheet = {
-    resolve: attributeResolver(effectiveStats, STAT_LABELS),
+    resolve: statResolver(effectiveStats),
     rollText: rollAbility,
     rollAttribute: (key) => rollCheck({ attributeKey: key }),
   };
@@ -252,6 +254,17 @@ export default function EditorLayout({
       requestId: request.id,
       gmOnly: request.secret,
     });
+  };
+
+  /** Uma ficha só é aberta com as regras em que foi feita, para os campos dela não se misturarem. */
+  const openForeign = async (c) => {
+    const ok = await confirmDialog(`Trocar de sistema para abrir "${c.name || "Sem nome"}"?`, {
+      message: "Ela foi feita com outras regras. A página recarrega com o sistema dela.",
+      confirmLabel: "Trocar e recarregar",
+    });
+    if (!ok) return;
+    await saveSheet();
+    switchSystem(sheetSystemId(c)).catch((err) => notifyError(err.message));
   };
 
   const quickSession = async () => {
@@ -359,6 +372,16 @@ export default function EditorLayout({
               </details>
             )
           )}
+          {foreign.length > 0 && (
+            <details className="menu-more">
+              <summary>De outros sistemas ({foreign.length})</summary>
+              {foreign.map((c) => (
+                <button key={c.id} type="button" className="menu-item" onClick={() => openForeign(c)}>
+                  {c.name || "Sem nome"}
+                </button>
+              ))}
+            </details>
+          )}
         </section>
         <section>
           <h2>Sessão</h2>
@@ -398,6 +421,9 @@ export default function EditorLayout({
           <button type="button" className="menu-item" onClick={() => navigate("/regras")}>
             Regras
           </button>
+          <button type="button" className="menu-item" onClick={() => navigate("/sistemas")}>
+            Sistemas de regras
+          </button>
           {hasLore && (
             <button type="button" className="menu-item" onClick={() => navigate("/lore")}>
               Lore
@@ -425,7 +451,7 @@ export default function EditorLayout({
             type="button"
             className="menu-item"
             disabled={!hasSheet}
-            onClick={() => onCreate({ ...sheet, name: `${sheet.name} (cópia)`, isMain: false, createdAt: Date.now() })}
+            onClick={() => onCreate({ ...sheet, systemId: sheetSystemId(sheet), name: `${sheet.name} (cópia)`, isMain: false, createdAt: Date.now() })}
           >
             Duplicar ficha
           </button>

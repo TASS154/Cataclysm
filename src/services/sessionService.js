@@ -19,6 +19,7 @@ import { mergeEntry } from "./campaignService";
 import { deleteRecording } from "./recordingService";
 import { logSessionEvent } from "./sessionRollService";
 import { buildDiary } from "../utils/diary";
+import { system } from "../systems";
 import { normalizeScene, sceneSwitchPatch } from "../utils/scenes";
 
 const SESSIONS_COLLECTION = "sessions";
@@ -248,6 +249,8 @@ export async function createSession(gmUsername, options = {}) {
     shelved,
     used: !shelved,
     openedAt: shelved ? 0 : Date.now(),
+    systemId: system.id,
+    systemName: system.name,
     roundTracker: { currentRound: 1, currentTurnIndex: 0, turnOrder: [] },
     createdAt: serverTimestamp(),
     lastActiveAt: serverTimestamp(),

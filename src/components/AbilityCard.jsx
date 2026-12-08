@@ -1,17 +1,8 @@
 import React, { useState } from "react";
-import { canSpendResource } from "../utils/rampageRules";
+import { ABILITY_TYPES, DICE_EXAMPLE, abilityType, canSpendResource, getResource, resourceName } from "../utils/rampageRules";
 import AutoTextarea from "../ui/AutoTextarea";
 import DiceChips from "./DiceChips";
 import "./AbilityCard.css";
-
-const MAGIC_FIELDS = [
-  { value: "metamagia", label: "Metamagia" },
-  { value: "manipulacao", label: "Manipulação" },
-  { value: "invocacao", label: "Invocação" },
-  { value: "conjuracao", label: "Conjuração" },
-  { value: "transmutacao", label: "Transmutação" },
-  { value: "abjuracao", label: "Abjuração" },
-];
 
 export default function AbilityCard({ 
   ability, 
@@ -25,33 +16,20 @@ export default function AbilityCard({
   getEffectiveCost,
   dice, // rolagem achada no campo Dado, ou ""
 }) {
-  const getResourceBar = (abilityType) => {
-    if (abilityType === "inata") return "inata";
-    if (abilityType === "magia") return "vigor";
-    if (abilityType === "arte") return "ether";
-    return null;
-  };
-
-  const getResourceName = (abilityType) => {
-    if (abilityType === "inata") return "PE";
-    if (abilityType === "magia") return "Vigor";
-    if (abilityType === "arte") return "Éter";
-    return "";
-  };
-
   const baseCost = typeof ability.cost === "number" ? ability.cost : (typeof ability.cost === "string" ? (Number(ability.cost) || 0) : 0);
   const cost = getEffectiveCost ? getEffectiveCost(ability) : baseCost;
-  const resourceBar = getResourceBar(ability.type);
-  const currentResource = sheet?.bars?.[resourceBar] || 0;
-  const spendKey = resourceBar === "inata" ? "pe" : resourceBar;
-  const overheatBlocked = resourceBar && !canSpendResource(sheet, spendKey);
-  const canUse = baseCost <= 0 || (currentResource >= cost && !overheatBlocked);
-  const useHint = [baseCost > 0 && `gasta ${cost !== baseCost ? `${cost} (${baseCost} base)` : cost} de ${getResourceName(ability.type)}`, dice && `rola ${dice}`]
+  const type = abilityType(ability.type);
+  const resource = getResource(type.resource);
+  const currentResource = Number(sheet?.bars?.[resource?.key]) || 0;
+  const overheatBlocked = !!resource && !canSpendResource(sheet, resource.key);
+  const canUse = !resource || baseCost <= 0 || (currentResource >= cost && !overheatBlocked);
+  const useHint = [baseCost > 0 && resource && `gasta ${cost !== baseCost ? `${cost} (${baseCost} base)` : cost} de ${resourceName(resource)}`, dice && `rola ${dice}`]
     .filter(Boolean)
     .join(" e ");
   const [isExpanded, setIsExpanded] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [editData, setEditData] = useState(ability);
+  const editResource = getResource(abilityType(editData.type).resource);
 
   const handleSave = () => {
     onUpdate(ability.id, editData);
@@ -132,7 +110,7 @@ export default function AbilityCard({
               <input
                 className="ability-mini"
                 value={ability.damage || ""}
-                placeholder="Dado (ex: 1d8+FIS)"
+                placeholder={`Dado (ex: ${DICE_EXAMPLE})`}
                 onChange={(e) => onUpdate(ability.id, { damage: e.target.value })}
                 onBlur={onSave}
               />
@@ -140,16 +118,16 @@ export default function AbilityCard({
             <DiceChips text={`${ability.description || ""}\n${ability.effect || ""}`} title={ability.title} />
             <div className="ability-controls-bottom">
               <select
-                value={ability.type}
+                value={type.value}
                 onChange={(e) => onUpdate(ability.id, { type: e.target.value })}
                 className="ability-select"
                 onBlur={onSave}
               >
-                <option value="inata">Inata</option>
-                <option value="magia">Magia</option>
-                <option value="arte">Arte Divina</option>
+                {ABILITY_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>{t.label}</option>
+                ))}
               </select>
-              {ability.type === "magia" && (
+              {type.fields && (
                 <select
                   value={ability.field || ""}
                   onChange={(e) => onUpdate(ability.id, { field: e.target.value })}
@@ -158,7 +136,7 @@ export default function AbilityCard({
                   title="Campo da magia"
                 >
                   <option value="">Campo</option>
-                  {MAGIC_FIELDS.map((f) => (
+                  {type.fields.map((f) => (
                     <option key={f.value} value={f.value}>{f.label}</option>
                   ))}
                 </select>
@@ -213,7 +191,7 @@ export default function AbilityCard({
                   value={editData.damage || ""}
                   onChange={(e) => setEditData({ ...editData, damage: e.target.value })}
                   className="input-login"
-                  placeholder="ex: 1d8+2 ou 2d6+FIS"
+                  placeholder={`ex: 1d8+2 ou ${DICE_EXAMPLE}`}
                 />
               </div>
               <div className="form-group">
@@ -230,9 +208,7 @@ export default function AbilityCard({
                   min="0"
                 />
                 <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "4px" }}>
-                  {editData.type === "inata" && "Gasta pontos de PE"}
-                  {editData.type === "magia" && "Gasta pontos de Vigor"}
-                  {editData.type === "arte" && "Gasta pontos de Éter"}
+                  {editResource ? `Gasta pontos de ${resourceName(editResource)}` : "Este tipo de habilidade não gasta nenhuma barra"}
                 </div>
                 <label style={{ display: "block", marginTop: 8 }}>Som (URL da sua biblioteca)</label>
                 <input
@@ -246,16 +222,16 @@ export default function AbilityCard({
               <div className="form-group">
                 <label>Tipo</label>
                 <select
-                  value={editData.type}
+                  value={abilityType(editData.type).value}
                   onChange={(e) => setEditData({ ...editData, type: e.target.value })}
                   className="input-login"
                 >
-                  <option value="inata">Inata</option>
-                  <option value="magia">Magia</option>
-                  <option value="arte">Arte Divina</option>
+                  {ABILITY_TYPES.map((t) => (
+                    <option key={t.value} value={t.value}>{t.label}</option>
+                  ))}
                 </select>
               </div>
-              {editData.type === "magia" && (
+              {abilityType(editData.type).fields && (
                 <div className="form-group">
                   <label>Campo da magia</label>
                   <select
@@ -264,7 +240,7 @@ export default function AbilityCard({
                     className="input-login"
                   >
                     <option value="">Selecione</option>
-                    {MAGIC_FIELDS.map((f) => (
+                    {abilityType(editData.type).fields.map((f) => (
                       <option key={f.value} value={f.value}>{f.label}</option>
                     ))}
                   </select>

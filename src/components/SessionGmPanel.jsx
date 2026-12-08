@@ -24,9 +24,9 @@ import {
 } from "../utils/roundTracker";
 import { processTurnAdvance, resolveParticipantCharacter } from "../utils/sessionCombatTick";
 import { resourceMax, RESOURCES } from "../utils/rampageRules";
-import { rollFormula, attributeResolver } from "../utils/dice";
+import { rollFormula } from "../utils/dice";
 import { applyInitiative } from "../utils/roundTracker";
-import { STAT_LABELS } from "../utils/rampageRules";
+import { statResolver } from "../utils/rampageRules";
 import { system } from "../systems";
 import { addSheetEffect, askEffect, changeSheetHp } from "../services/combatActions";
 import { notifyError, toast } from "../ui/feedback";
@@ -209,7 +209,7 @@ export default function SessionGmPanel({
         continue;
       }
       const sheet = isPlayer ? await fetchCharacterSheet(p.ownerUsername, p.characterId) : null;
-      const roll = rollFormula(system.dice.initiative, (name) => attributeResolver(sheet?.stats, STAT_LABELS)(name) ?? 0);
+      const roll = rollFormula(system.dice.initiative, (name) => statResolver(sheet?.stats)(name) ?? 0);
       scores[p.id] = roll.total;
     }
     await saveTracker({ ...applyInitiative({ ...tracker, turnOrder: order }, scores), initiativeAt: Date.now() });

@@ -1,11 +1,12 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import ChangelogModal from "../components/ChangelogModal";
 import { hasUnreadChangelog } from "../data/changelogData";
 import { isLocalBackend } from "../config/firebase";
 import { checkLogin, createAccount, rememberLogin } from "../services/authService";
+import { listCustomSystems, switchSystem } from "../services/systemService";
 import { confirmDialog } from "../ui/feedback";
-import { hasLore, listSystems, setActiveSystem, system } from "../systems";
+import { hasLore, listSystems, system } from "../systems";
 
 export default function LoginPage({ onLogin }) {
   const [name, setName] = useState("");
@@ -15,6 +16,12 @@ export default function LoginPage({ onLogin }) {
   const [busy, setBusy] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [unread, setUnread] = useState(hasUnreadChangelog);
+  const [systems, setSystems] = useState(() => (system.custom ? [...listSystems(), system] : listSystems()));
+  useEffect(() => {
+    listCustomSystems()
+      .then((custom) => setSystems((known) => [...known, ...custom.filter((c) => !known.some((s) => s.id === c.id))]))
+      .catch((err) => console.warn("Sistemas criados pela tela indisponíveis:", err));
+  }, []);
   const inSession = useLocation().pathname.startsWith("/session/");
 
   const submit = async (e) => {
@@ -101,11 +108,11 @@ export default function LoginPage({ onLogin }) {
             Novidades{unread && <span className="login-dot" aria-label="novas" />}
           </button>
         </nav>
-        {listSystems().length > 1 && (
+        {systems.length > 1 && (
           <label className="login-system">
             Sistema de regras
-            <select className="select" value={system.id} onChange={(e) => setActiveSystem(e.target.value)}>
-              {listSystems().map((s) => (
+            <select className="select" value={system.id} onChange={(e) => switchSystem(e.target.value).catch((err) => setError(err.message))}>
+              {systems.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>

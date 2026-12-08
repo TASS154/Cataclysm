@@ -1,9 +1,9 @@
 /* Estrutura da página, ficha, mesa e login. Cores vêm de themes.css e do pacote de sistema. */
 [hidden] { display: none !important; }
 
-.btn-primary { background: var(--accent); }
+.btn-primary { background: var(--accent); color: var(--on-accent, #fff); }
 .btn-primary:hover:not(:disabled) { box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 35%, transparent); }
-[data-theme="dark"] .btn-primary { color: #0b1020; }
+[data-theme="dark"] .btn-primary { color: var(--on-accent, #0b1020); }
 .btn-secondary { background: var(--raised); color: var(--text-primary); }
 input, select, textarea { font-family: inherit; }
 [data-theme="light"] .tabs .tab-button.active { color: #fff; }

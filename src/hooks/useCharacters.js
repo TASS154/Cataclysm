@@ -3,9 +3,16 @@ import { addDoc, collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc } fro
 import { db } from "../config/firebase";
 import { buildUpdatedSheet, emptySheet } from "../utils/sheetModel";
 import { diffSheet, mergeSheet, sameValue } from "../utils/sheetSync";
+import { isFromActiveSystem, system } from "../systems";
 import { toast, notifyError } from "../ui/feedback";
 
 const AUTOSAVE_MS = 1200;
+
+/** Ficha aberta ao entrar: só do sistema em uso, de preferência fora da gaveta. */
+function firstSheet(list) {
+  const mine = list.filter(isFromActiveSystem);
+  return mine.find((c) => !c.shelved) || mine[0];
+}
 
 function announceRemoteChanges(before, after) {
   const hp = (Number(after.bars?.hp) || 0) - (Number(before.bars?.hp) || 0);
@@ -72,7 +79,7 @@ export function useCharacters(username) {
         );
         setCharacters(list);
         setLoading(false);
-        setSelectedId((prev) => (list.some((c) => c.id === prev) ? prev : (list.find((c) => !c.shelved) || list[0])?.id ?? null));
+        setSelectedId((prev) => (list.some((c) => c.id === prev) ? prev : firstSheet(list)?.id ?? null));
       },
       (err) => {
         setLoading(false);
@@ -174,7 +181,7 @@ export function useCharacters(username) {
       const create = async () => {
         await saveSheet();
         const fresh = JSON.parse(
-          JSON.stringify({ ...emptySheet, createdAt: Date.now(), ...data, owner: username })
+          JSON.stringify({ ...emptySheet, systemId: system.id, createdAt: Date.now(), ...data, owner: username })
         );
         delete fresh.id;
         const ref = await addDoc(collection(db, "users", username, "characters"), fresh);
@@ -192,12 +199,14 @@ export function useCharacters(username) {
 
   const replaceCharacter = useCallback(
     async (data) => {
-      const { id, ...rest } = JSON.parse(JSON.stringify({ ...emptySheet, ...data, owner: username }));
+      // O arquivo importado não diz se a ficha está na gaveta nem de que sistema ela é.
+      const { systemId = system.id, shelved = false } = characters.find((c) => c.id === data.id) || {};
+      const { id, ...rest } = JSON.parse(JSON.stringify({ ...emptySheet, systemId, shelved, ...data, owner: username }));
       await setDoc(doc(db, "users", username, "characters", id), rest);
       openSheet({ ...rest, id });
       setSelectedId(id);
     },
-    [username, openSheet]
+    [username, characters, openSheet]
   );
 
   /** Muda campos de uma ficha da lista, aberta ou não. */

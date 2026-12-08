@@ -1,11 +1,11 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from "react";
-import { MAX_DICE, attributeResolver, dieSides, parseFormula, rollDie } from "../utils/dice";
+import { MAX_DICE, dieSides, parseFormula, rollDie } from "../utils/dice";
 import { dieTone } from "../dice/rollFx";
 import { DICE_MODES, TUMBLE_MS, getDiceMode, preloadDice, rollDice, setDiceMode } from "../dice/rollDice";
 import { getRollHistory, saveRollToHistory } from "../services/rollHistoryService";
 import { saveSessionRoll } from "../services/sessionRollService";
 import { updateSession } from "../services/sessionService";
-import { ALL_STATS, STAT_LABELS, critEffect, isAirBreak, tipText } from "../utils/rampageRules";
+import { ALL_STATS, STAT_LABELS, critEffect, isAirBreak, rollModifier, statResolver, tipText } from "../utils/rampageRules";
 import { getEffectiveStats } from "../utils/sheetModel";
 import { notifyError, toast } from "../ui/feedback";
 import { system } from "../systems";
@@ -57,7 +57,7 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
   const stats = effectiveStats || sheet?.stats || {};
   const shortcuts = sheet?.diceShortcuts || [];
   const power = sheet?.pendingRollPower || null;
-  const resolve = attributeResolver(stats, STAT_LABELS);
+  const resolve = statResolver(stats);
 
   const [tab, setTab] = useState("roll");
   const [type, setType] = useState("d20");
@@ -105,7 +105,7 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
   useEffect(() => () => clearTimeout(settleTimer.current), []);
 
   const isSingleD20 = type === "d20" && Number(count) === 1;
-  const modifier = (attribute === "puro" ? 0 : Number(stats[attribute]) || 0) + (Number(manualMod) || 0);
+  const modifier = (attribute === "puro" ? 0 : rollModifier(stats[attribute])) + (Number(manualMod) || 0);
 
   const notifyAirBreak = (roll, who) => {
     // Air Break: avisa só o mestre da sessão (não o jogador)
@@ -184,7 +184,7 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
           ? dice
           : MODES.find((m) => m.id === picked).label;
     const base = own ? stats : getEffectiveStats(who);
-    const mod = (attributeKey === "puro" ? 0 : Number(base[attributeKey]) || 0) + (Number(bonus) || 0);
+    const mod = (attributeKey === "puro" ? 0 : rollModifier(base[attributeKey])) + (Number(bonus) || 0);
     const roll = await throwFormula(
       `${dice}${mod < 0 ? "-" : "+"}${Math.abs(mod)}`,
       certain ? { forced: CERTAINTY_VALUE } : undefined
@@ -343,7 +343,7 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
                 <option value="puro">Nenhum</option>
                 {ALL_STATS.map((k) => (
                   <option key={k} value={k}>
-                    {STAT_LABELS[k] || k} ({stats[k] ?? 0})
+                    {STAT_LABELS[k] || k} ({rollModifier(stats[k])})
                   </option>
                 ))}
               </select>

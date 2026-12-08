@@ -4,14 +4,21 @@ import Tabs from "./Tabs";
 import AbilityCard from "./AbilityCard";
 import Inventory from "./Inventory";
 import { useRoll } from "../context/RollContext";
-import { attributeResolver, findDice } from "../utils/dice";
+import { findDice } from "../utils/dice";
 import { blobToCompressedDataUrl } from "../utils/imageCompress";
 import {
+  ABILITY_TYPES,
+  DICE_EXAMPLE,
+  LEVEL_UP,
   STAT_LABELS,
   ALL_STATS,
   CORE_STATS,
   RESOURCES,
+  abilityType,
   getResource,
+  resourceName,
+  rollModifier,
+  statResolver,
   resourceMax,
   resourceDefaultMax,
   normalizeOverheat,
@@ -49,14 +56,8 @@ const TAB_CONFIG = [
 
 const SHEET_NOTES_HINT_KEY = "cataclysm-sheet-notes-hint";
 
-const MAGIC_FIELDS = [
-  { value: "metamagia", label: "Metamagia" },
-  { value: "manipulacao", label: "Manipulação" },
-  { value: "invocacao", label: "Invocação" },
-  { value: "conjuracao", label: "Conjuração" },
-  { value: "transmutacao", label: "Transmutação" },
-  { value: "abjuracao", label: "Abjuração" },
-];
+/** Campos de magia, quando algum tipo de habilidade do sistema os usa. */
+const MAGIC_FIELDS = ABILITY_TYPES.find((t) => t.fields)?.fields || [];
 
 export default function CharacterSheet({
   sheet,
@@ -77,12 +78,12 @@ export default function CharacterSheet({
     return localStorage.getItem(`activeTab-${characterId}`) || "attributes";
   });
   const [favoriteAbilities, setFavoriteAbilities] = useState([]);
-  const [activeAbilityTab, setActiveAbilityTab] = useState("inata");
+  const [activeAbilityTab, setActiveAbilityTab] = useState(ABILITY_TYPES[0].value);
   const [showAddAbilityForm, setShowAddAbilityForm] = useState(false);
   const [abilitySearchQuery, setAbilitySearchQuery] = useState("");
   const [newAbility, setNewAbility] = useState({
     title: "",
-    type: "inata",
+    type: ABILITY_TYPES[0].value,
     description: "",
     effect: "",
     damage: "",
@@ -237,13 +238,6 @@ export default function CharacterSheet({
     saveFavorites(newFavorites);
   };
 
-  const getResourceBar = (abilityType) => {
-    if (abilityType === "inata") return "inata";
-    if (abilityType === "magia") return "vigor";
-    if (abilityType === "arte") return "ether";
-    return null;
-  };
-
   const getMagicCostReduction = (level) => {
     if (level >= 17) return 0.5;
     if (level >= 13) return 0.4;
@@ -252,7 +246,7 @@ export default function CharacterSheet({
 
   const getEffectiveCost = (ability) => {
     const baseCost = typeof ability.cost === "number" ? ability.cost : Number(ability.cost) || 0;
-    if (ability.type !== "magia" || !ability.field) return baseCost;
+    if (!abilityType(ability.type).fields || !ability.field) return baseCost;
     const dominant = (sheet.characterInfo || {}).dominantField || "";
     if (ability.field !== dominant) return baseCost;
     const level = Number(sheet.level) || 1;
@@ -260,27 +254,22 @@ export default function CharacterSheet({
     return Math.max(0, Math.floor(baseCost * (1 - reduction)));
   };
 
-  const getAbilityDice = (ability) => findDice(ability.damage, attributeResolver(effectiveStats, STAT_LABELS));
+  const getAbilityDice = (ability) => findDice(ability.damage, statResolver(effectiveStats));
 
   const useAbility = (ability) => {
     const dice = getAbilityDice(ability);
     const baseCost = Number(ability.cost) || 0;
-    const resourceBar = getResourceBar(ability.type);
-    if (!resourceBar) {
-      notifyError("Tipo de habilidade inválido.");
-      return;
-    }
+    const resource = getResource(abilityType(ability.type).resource);
 
-    const spendKey = resourceBar === "inata" ? "pe" : resourceBar;
-    if (baseCost > 0 && !canSpendResource(sheet, spendKey)) {
+    if (baseCost > 0 && resource && !canSpendResource(sheet, resource.key)) {
       notifyError("Overheat: este recurso está inutilizável até recuperar pelo menos metade do máximo ou fazer Descanso Longo.");
       return;
     }
 
-    const cost = getEffectiveCost(ability);
-    const currentResource = sheet.bars?.[resourceBar] || 0;
+    const cost = resource ? getEffectiveCost(ability) : 0;
+    const currentResource = Number(sheet.bars?.[resource?.key]) || 0;
     if (currentResource < cost) {
-      notifyError(`Recurso insuficiente! Você tem ${currentResource} de ${resourceBar === "inata" ? "PE" : resourceBar === "vigor" ? "Vigor" : "Éter"}, mas precisa de ${cost}.`);
+      notifyError(`Recurso insuficiente! Você tem ${currentResource} de ${resourceName(resource)}, mas precisa de ${cost}.`);
       return;
     }
 
@@ -298,7 +287,7 @@ export default function CharacterSheet({
     if (cost <= 0) return;
     let s = JSON.parse(JSON.stringify(sheet));
     if (!s.bars) s.bars = {};
-    s.bars[resourceBar] = Math.max(0, currentResource - cost);
+    s.bars[resource.key] = Math.max(0, currentResource - cost);
     s = syncOverheatFlags(s);
     onUpdateSheet(s);
     setTimeout(() => onSave(), 0);
@@ -347,7 +336,7 @@ export default function CharacterSheet({
       effect: newAbility.effect || "",
       damage: newAbility.damage || "",
       cost: costValue,
-      ...(newAbility.type === "magia" && newAbility.field ? { field: newAbility.field } : {})
+      ...(abilityType(newAbility.type).fields && newAbility.field ? { field: newAbility.field } : {})
     };
 
     onUpdateSheet({ ...sheet, abilities: [...sheet.abilities, abilityToAdd] });
@@ -543,7 +532,7 @@ export default function CharacterSheet({
   };
 
   const filteredAbilities = sheet.abilities.filter(a => {
-    const matchesType = a.type === activeAbilityTab;
+    const matchesType = abilityType(a.type).value === activeAbilityTab;
     if (!matchesType) return false;
 
     if (!abilitySearchQuery.trim()) return true;
@@ -681,7 +670,7 @@ export default function CharacterSheet({
                   placeholder="Ex: Soldado, Erudito..."
                 />
               </div>
-              <div className="form-group">
+              {MAGIC_FIELDS.length > 0 && <div className="form-group">
                 <label>Campo que domina (magia)</label>
                 <select
                   value={characterInfo.dominantField || ""}
@@ -700,8 +689,8 @@ export default function CharacterSheet({
                   ))}
                 </select>
                 <div className="muted small" style={{ marginTop: "4px" }}>Magias do mesmo campo custam 30% menos (40% ao nível 13, 50% ao nível 17).</div>
-              </div>
-              <div className="form-group">
+              </div>}
+              {LEVEL_UP.auto > 0 && <div className="form-group">
                 <label>Atributo inicial</label>
                 <select
                   value={characterInfo.initialStat || ""}
@@ -720,12 +709,12 @@ export default function CharacterSheet({
                   ))}
                 </select>
                 <div className="muted small" style={{ marginTop: "4px" }}>
-                  No level-up, recebe +1 automático neste atributo (além dos 3 pontos livres).
+                  No level-up, recebe +1 automático neste atributo{LEVEL_UP.points > 0 ? ` (além de ${LEVEL_UP.points} ponto(s) livres)` : ""}.
                   {Number(sheet.level) >= 10 && !(characterInfo.initialStat)
                     ? " Fichas em campanha (nível 10+) podem definir isso no ritual."
                     : ""}
                 </div>
-              </div>
+              </div>}
               <div className="form-group" style={{ marginTop: 8 }}>
                 <label>Histórico de level-up</label>
                 {(sheet.levelUpHistory || []).length === 0 ? (
@@ -1022,6 +1011,11 @@ export default function CharacterSheet({
                         }}
                         onBlur={onSave}
                       />
+                      {system.sheet.rollValue && (
+                        <div className="stat-mod" title="Quanto soma na rolagem">
+                          {rollModifier(effVal) >= 0 ? "+" : "−"}{Math.abs(rollModifier(effVal))}
+                        </div>
+                      )}
                       {modDelta !== 0 && (
                         <div className="muted small" style={{ fontSize: "10px", marginTop: "2px" }}>
                           Efetivo: {effVal} ({modDelta >= 0 ? "+" : ""}{modDelta})
@@ -1195,13 +1189,13 @@ export default function CharacterSheet({
                 style={{ marginBottom: "12px", width: "100%" }}
               />
               <div className="tabs">
-                {["inata", "magia", "arte"].map((type) => (
+                {ABILITY_TYPES.map((t) => (
                   <button
-                    key={type}
-                    className={`tab-button ${activeAbilityTab === type ? "active" : ""}`}
-                    onClick={() => setActiveAbilityTab(type)}
+                    key={t.value}
+                    className={`tab-button ${activeAbilityTab === t.value ? "active" : ""}`}
+                    onClick={() => setActiveAbilityTab(t.value)}
                   >
-                    {type === "inata" ? "Inata" : type === "magia" ? "Magia" : "Arte Divina"}
+                    {t.label}
                   </button>
                 ))}
               </div>
@@ -1230,9 +1224,9 @@ export default function CharacterSheet({
                     onChange={(e) => setNewAbility({ ...newAbility, type: e.target.value })}
                     className="select"
                   >
-                    <option value="inata">Inata</option>
-                    <option value="magia">Magia</option>
-                    <option value="arte">Arte Divina</option>
+                    {ABILITY_TYPES.map((t) => (
+                      <option key={t.value} value={t.value}>{t.label}</option>
+                    ))}
                   </select>
                 </div>
                 <AutoTextarea
@@ -1252,7 +1246,7 @@ export default function CharacterSheet({
                 <div className="form-row">
                   <input
                     type="text"
-                    placeholder="Dado (ex: 1d8+FIS)"
+                    placeholder={`Dado (ex: ${DICE_EXAMPLE})`}
                     value={newAbility.damage}
                     onChange={(e) => setNewAbility({ ...newAbility, damage: e.target.value })}
                     className="input-new"
@@ -1269,7 +1263,7 @@ export default function CharacterSheet({
                     min="0"
                   />
                 </div>
-                {newAbility.type === "magia" && (
+                {abilityType(newAbility.type).fields && (
                   <div className="form-row" style={{ marginTop: "8px" }}>
                     <label className="muted small" style={{ width: "100%" }}>Campo da magia</label>
                     <select
@@ -1546,10 +1540,9 @@ export default function CharacterSheet({
                   className="select"
                 >
                   <option value="">Dreno por tick: Nenhum</option>
-                  <option value="hp">HP</option>
-                  <option value="ether">Ether</option>
-                  <option value="vigor">Vigor</option>
-                  <option value="inata">Inata</option>
+                  {RESOURCES.map((r) => (
+                    <option key={r.key} value={r.key}>{resourceName(r)}</option>
+                  ))}
                 </select>
                 <input
                   type="number"
@@ -1586,7 +1579,7 @@ export default function CharacterSheet({
                 const drainType = ef.drainType || "";
                 const drainAmount = Number(ef.drainAmount) || 0;
                 const hasRoundEffect = damage > 0 || (drainType && drainAmount > 0);
-                const drainLabel = { hp: "HP", ether: "Ether", vigor: "Vigor", inata: "Inata" }[drainType];
+                const drainLabel = resourceName(getResource(drainType)) || drainType;
                 return (
                   <li key={ef.id} className="inventory-item condition-item">
                     <div className="condition-info">

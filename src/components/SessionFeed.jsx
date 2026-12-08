@@ -2,8 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { saveSessionRoll } from "../services/sessionRollService";
 import { dieTone } from "../dice/rollFx";
 import { rollDice } from "../dice/rollDice";
-import { attributeResolver } from "../utils/dice";
-import { STAT_LABELS } from "../utils/rampageRules";
+import { statResolver } from "../utils/rampageRules";
 
 const time = (ms) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
@@ -78,7 +77,7 @@ export default function SessionFeed({ sessionId, feed, username, sheet, stats, i
     if (command) {
       if (rollingRef.current) return;
       rollingRef.current = true;
-      const roll = await rollDice(command[1], attributeResolver(stats, STAT_LABELS));
+      const roll = await rollDice(command[1], statResolver(stats));
       rollingRef.current = false;
       if (roll.error) {
         setError(roll.error);
