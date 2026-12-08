@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTheme } from "./hooks/useTheme";
 import { useCharacters } from "./hooks/useCharacters";
+import { useTour } from "./hooks/useTour";
 import ThemeToggle from "./components/ThemeToggle";
 import EditorLayout from "./components/EditorLayout";
 import LoginPage from "./pages/LoginPage";
@@ -15,9 +16,10 @@ import { purgeExpiredSessions } from "./services/sessionService";
 import { logSessionEvent } from "./services/sessionRollService";
 import { forgetLogin, hasRememberedLogin, restoreLogin } from "./services/authService";
 import { isMestreAccount } from "./utils/mestreAccount";
-import { applyLongRest, applyShortRest, MAX_INSPIRATION, getFocus, withFocus } from "./utils/sheetModel";
+import { applyLongRest, applyShortRest, MAX_INSPIRATION, focusActiveText, getFocus, withFocus } from "./utils/sheetModel";
 import {
   CORE_STATS,
+  FOCUS,
   EMPTY_STATS,
   applyLevelUpHp,
   needsInitialStatBeforeLevelUp,
@@ -55,6 +57,7 @@ export default function App() {
   const [restoring, setRestoring] = useState(hasRememberedLogin);
   const [theme, toggleTheme] = useTheme(username);
   const store = useCharacters(username);
+  const tour = useTour(username);
   const { sheet, setSheet, sheetRef, commitSheet, characters, replaceCharacter, createCharacter } = store;
 
   const [importExport, setImportExport] = useState({ open: false, mode: "export" });
@@ -132,7 +135,7 @@ export default function App() {
     try {
       await createCharacter({
         name: `Nova ficha ${characters.length + 1}`,
-        isMain: characters.length === 0,
+        isMain: !characters.some(isFromActiveSystem),
         ...data,
       });
     } catch (err) {
@@ -148,7 +151,7 @@ export default function App() {
         {
           value: "long",
           label: "Descanso longo",
-          hint: "Recupera tudo e remove efeitos. Se já estiver bem, ganha Inspiração.",
+          hint: `Recupera tudo e remove efeitos.${FOCUS.inspiration ? ` Se já estiver bem, ganha ${FOCUS.inspiration}.` : ""}`,
         },
       ],
     });
@@ -160,14 +163,14 @@ export default function App() {
     const has = getFocus(next);
     const gained = has.inspiration > had.inspiration;
     const label = kind === "long" ? "Descanso longo" : "Descanso curto";
-    toast(gained ? `${label}: +1 Inspiração (${has.inspiration} de ${MAX_INSPIRATION}).` : `${label} aplicado.`, "success");
-    if (gained && has.inspiration >= MAX_INSPIRATION && has.certainty === 0) convertFocus();
+    toast(gained ? `${label}: +1 ${FOCUS.inspiration} (${has.inspiration} de ${MAX_INSPIRATION}).` : `${label} aplicado.`, "success");
+    if (gained && FOCUS.certainty && has.inspiration >= MAX_INSPIRATION && has.certainty === 0) convertFocus();
   };
 
   const convertFocus = async () => {
-    const convert = await confirmDialog("Trocar 3 Inspirações por 1 Certeza?", {
-      message: "A Certeza dá 19 automático no próximo d20. Você também pode trocar depois, na aba Info.",
-      confirmLabel: "Trocar por Certeza",
+    const convert = await confirmDialog(`Trocar ${MAX_INSPIRATION} de ${FOCUS.inspiration} por 1 de ${FOCUS.certainty}?`, {
+      message: `O próximo teste dá ${FOCUS.certaintyValue} automático. Você também pode trocar depois, na aba Info.`,
+      confirmLabel: "Trocar",
     });
     if (!convert) return;
     commitSheet((s) => {
@@ -181,13 +184,13 @@ export default function App() {
     const current = sheetRef.current;
     const focus = getFocus(current);
     if (current.pendingRollPower) {
-      toast("Já há um poder ativo para o próximo d20.");
+      toast("Já há um poder ativo para o próximo teste.");
       return;
     }
     if (focus[kind] <= 0) return;
     commitSheet({ ...withFocus(current, { ...focus, [kind]: focus[kind] - 1 }), pendingRollPower: kind });
     toast(
-      kind === "certainty" ? "Certeza ativa: o próximo d20 será 19." : "Inspiração ativa: o próximo d20 terá vantagem.",
+      focusActiveText(kind),
       "success"
     );
   };
@@ -233,7 +236,7 @@ export default function App() {
 
   const handleUndoLevelUp = async () => {
     const ok = await confirmDialog("Desfazer o último level-up?", {
-      message: "Pontos, PV e nível voltam ao estado anterior.",
+      message: "Pontos, vida e nível voltam ao estado anterior.",
       confirmLabel: "Desfazer",
       danger: true,
     });
@@ -297,6 +300,7 @@ export default function App() {
     themeToggle: <ThemeToggle theme={theme} onToggle={toggleTheme} />,
     username,
     store,
+    tour,
     levelUpPulse,
     onLogout: handleLogout,
     onCreate: handleCreate,

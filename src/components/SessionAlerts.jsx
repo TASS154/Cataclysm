@@ -3,7 +3,7 @@ import { updateSession } from "../services/sessionService";
 import { switchSystem } from "../services/systemService";
 import { system } from "../systems";
 import { getCurrentParticipant, normalizeRoundTracker } from "../utils/roundTracker";
-import { STAT_LABELS } from "../utils/rampageRules";
+import { STAT_LABELS, TEST } from "../utils/rampageRules";
 import { notifyError } from "../ui/feedback";
 import { chime } from "../ui/chime";
 import "./SessionAlerts.css";
@@ -140,7 +140,10 @@ export default function SessionAlerts({ sessionId, session, isGM, username, feed
           <span>
             <strong>{request.title}</strong>
             <small>
-              O mestre pediu 1d20{request.attribute !== "puro" ? ` + ${STAT_LABELS[request.attribute] || request.attribute}` : ""}
+              O mestre pediu {TEST.dice}
+              {[request.attribute !== "puro" && (STAT_LABELS[request.attribute] || request.attribute), request.skillLabel]
+                .filter(Boolean)
+                .map((name, i) => `${i || !TEST.under ? " + " : " ≤ "}${name}`)}
               {request.mode === "advantage" ? " com vantagem" : request.mode === "disadvantage" ? " com desvantagem" : ""}
             </small>
           </span>

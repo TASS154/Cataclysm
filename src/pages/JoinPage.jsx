@@ -3,6 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "../config/firebase";
 import { useUser } from "../context/UserContext";
+import { switchSystem } from "../services/systemService";
+import { fitsSession, sheetSystemId, system } from "../systems";
+import { confirmDialog } from "../ui/feedback";
 import { addToken, getSession, hasTokenInSession, listOpenSessions, onlineNames } from "../services/sessionService";
 import "./JoinPage.css";
 
@@ -71,8 +74,16 @@ export default function JoinPage() {
         return navigate(`/session/${id}`);
       }
       const snap = await getDocs(collection(db, "users", username, "characters"));
-      const available = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !c.shelved);
-      if (!available.length) return setError("Você ainda não tem personagem. Crie uma ficha e volte aqui.");
+      const available = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !c.shelved && fitsSession(c, session));
+      if (!available.length) {
+        if (sheetSystemId(session) === system.id) return setError("Você ainda não tem personagem. Crie uma ficha e volte aqui.");
+        const ok = await confirmDialog(`Esta sessão usa ${session.systemName || "outro sistema de regras"}`, {
+          message: "Você ainda não tem ficha nesse sistema. Troque para ele, crie uma ficha e volte aqui.",
+          confirmLabel: "Trocar e recarregar",
+        });
+        if (ok) await switchSystem(sheetSystemId(session));
+        return;
+      }
       setCharacters(available);
       setPicking(session);
     } catch (err) {

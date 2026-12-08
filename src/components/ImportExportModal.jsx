@@ -99,7 +99,7 @@ export default function ImportExportModal({
   const doExport = () => {
     try {
       const payload = buildExportPayload(sheet, selectedGroups);
-      const filename = safeFilename(`${sheet?.name || "ficha"}-cataclysm`);
+      const filename = safeFilename(`${sheet?.name || "ficha"}-${system.name}`);
       downloadJSON(payload, filename);
     } catch (err) {
       console.error(err);
@@ -122,7 +122,10 @@ export default function ImportExportModal({
   };
 
   const applyParsedObject = (obj) => {
-    const validation = validateImportPayload(obj);
+    const otherSystem = obj?._meta?.systemId && obj._meta.systemId !== system.id;
+    const validation = otherSystem
+      ? { ok: false, error: "Esta ficha é de outro sistema de regras. Troque em Menu › Sistemas de regras e importe de novo." }
+      : validateImportPayload(obj);
     if (!validation.ok) {
       setParseError(validation.error || "Arquivo inválido.");
       setParsedWarnings(validation.warnings || []);

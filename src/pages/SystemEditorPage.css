@@ -20,6 +20,8 @@
 .sys-help summary { cursor: pointer; }
 .sys-help p { margin: 8px 0 0; }
 .sys-errors { margin-bottom: 20px; border-color: #f87171; }
+.sys-tabs { margin-bottom: 24px; }
+.sys-error-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .sys-errors ul { margin: 8px 0 0; padding-left: 20px; }
 
 .sys-preview { position: sticky; top: 16px; display: grid; gap: 12px; }

@@ -10,13 +10,26 @@ src/systems/
     lore.js         lore de apoio do mestre (não aparece no app)
     rules.js        seções das regras e termos destacados
     sheet.js        ficha: atributos, recursos (barras) e valores derivados
+    data.js         o mesmo sistema no formato da tela, para outros mestres copiarem
+  custom.js         sistemas criados pela tela: formato, validação e modelos
+  formula.js        leitor das contas
+  defaults.js       dados do personagem, moedas e equipamento padrão
   exemplo/          pacote mínimo para copiar
     index.js
 ```
 
 ## Criar pela tela
 
-O mestre abre **Menu › Sistemas de regras › Criar sistema**, escolhe um modelo (Simples, Estilo d20 ou Em branco) e preenche: nome e cores, atributos, barras, valores calculados, tipos de habilidade, subida de nível, textos do d20, condições e página de regras. Não precisa editar arquivos nem publicar o app.
+O mestre abre **Menu › Sistemas de regras** e cria um sistema a partir de um modelo (Simples, Estilo d20, Percentual ou Em branco), de um arquivo, ou copiando outro sistema, inclusive o Cataclysm. Não precisa editar código nem publicar o app. O editor tem quatro abas:
+
+| Aba | O que define |
+|---|---|
+| Básico | nome, cores, dado dos testes (1d20, 2d6, 1d100…), somar e tirar alto ou tirar o valor ou menos, iniciativa, atributos e perícias |
+| Ficha | barras (máximo, recuperação por turno, descanso, trava ao zerar), valores calculados, tipos de habilidade com campos e desconto, dados do personagem, moedas e equipamento |
+| Jogo | subida de nível, pontos de sorte (Inspiração e Certeza no Cataclysm), resultados especiais do dado, regra do múltiplo (Air Break) e condições |
+| Textos | regras, termos em destaque e lore |
+
+**Arquivos.** "Baixar" gera um JSON com `_meta.type: "system"`. Ao importar, `fillSystem` descarta o que não é do formato e o sistema entra como um novo, de quem importou.
 
 **Contas.** Aceitam `+ - * /`, parênteses, `NIVEL` e as siglas dos atributos, sem diferenciar maiúsculas ou acentos. Funções: `mod(FOR)` (quanto o atributo soma na rolagem), `min(A; B)`, `max(A; B)`, `piso(A)` e `teto(A)`. O resultado é arredondado para baixo. O texto é lido por `src/systems/formula.js` e nunca executado como código.
 
@@ -26,9 +39,9 @@ O mestre abre **Menu › Sistemas de regras › Criar sistema**, escolhe um mode
 
 **Fichas.** Cada ficha nova guarda `systemId`. As que não têm esse campo são do Cataclysm. A lista mostra as fichas do sistema em uso; as demais ficam em "De outros sistemas" e abrem trocando de sistema, para os campos não se misturarem.
 
-**Sessões.** A sessão guarda o sistema do mestre. Quem entra com outro recebe um aviso com o botão "Trocar".
+**Sessões.** A sessão guarda o sistema do mestre. Só entram nela fichas desse sistema, e quem está usando outro recebe a opção de trocar.
 
-O que só existe em pacotes de código: lore, overheat, regeneração por turno, Air Break, campos de magia e conversão de fichas antigas.
+O que só existe em pacotes de código: conversão de fichas antigas, regra especial que não seja "múltiplo de", e contas com condições (dá para imitar com `min` e `max`, como no desconto do Cataclysm em `data.js`).
 
 ## Criar por código
 
@@ -61,10 +74,13 @@ export default {
   theme: { accent: "#0f9f8f", accent2: "#2f7fd6" }, // opcional: cores de destaque
   dice: {
     initiative: "1d20+DES",      // fórmula do botão Iniciativa; aceita rótulos de atributo (padrão: "1d20")
-    criticals: {                 // texto exibido conforme o número natural do d20 (padrão: nenhum)
+    criticals: {                 // texto exibido conforme o número natural do dado de teste (padrão: nenhum)
       20: { title: "Acerto crítico", detail: "Role os dados de dano duas vezes." },
     },
-    isAirBreak: (total) => false, // regra do Cataclysm: avisa o mestre quando devolve true
+    test: "1d20",                // dado dos testes (padrão: "1d20")
+    rollUnder: false,            // true: sucesso é tirar o valor do atributo ou menos
+    // opcional: avisa o mestre quando test(total) devolve true; recover: oferece recuperar metade das barras
+    special: { name: "Air Break", detail: "…", recover: true, test: (total) => total % 7 === 0 },
   },
   lore: {                        // opcional: sem seções, a página e os botões de Lore somem
     title: "Lore",               // título da página /lore (padrão: "Lore")
@@ -115,7 +131,7 @@ sheet: {
       maxEditable: true,      // o jogador pode editar o máximo (padrão: true, exceto com fixedMax)
       aliases: ["pv"],        // outros nomes aceitos em custos e drenos de efeitos
       restOnRest: true,       // descanso curto/longo e Air Break recuperam esta barra
-      turnRegenPerLevel: 5,   // regenera nível × 5 no início do turno
+      turnRegenPerLevel: 5,   // regenera nível × 5 no início do turno (ou turnRegen: (sheet) => número)
       overheat: "pv",         // chave de overheat: a barra fica travada ao zerar até recuperar metade
       overheatLabel: "PV",    // texto no aviso de overheat
     },
@@ -138,6 +154,15 @@ sheet: {
   // tipos de habilidade; resource: chave da barra gasta, ou null
   // fields (opcional): campos de magia; o dominado pelo personagem custa menos
   abilityTypes: [{ value: "magia", label: "Magias", resource: "mana" }],
+  fieldDiscount: (level) => 30,  // % de desconto no campo dominado (padrão: 0)
+  // opcional: perícias; o valor fica em sheet.skills[key] e se junta ao atributo (ou null)
+  skills: [{ key: "furtividade", label: "Furtividade", attribute: "des" }],
+  // opcional: pontos que melhoram um teste; um nome vazio desliga aquele tipo
+  focus: { inspiration: "Inspiração", max: 3, certainty: "Certeza", certaintyValue: 19 },
+  // opcionais, com padrão em defaults.js: textos da aba Info, moedas e peças de armadura
+  infoFields: [{ key: "clan", label: "Clã", placeholder: "" }],
+  coins: [{ key: "gold", label: "Ouro" }],
+  equipmentSlots: [{ key: "head", label: "Cabeça" }],
   // por nível: pontos livres, bônus no atributo inicial, dado de vida (0 = segue defaultMax)
   // e o atributo em que cada ponto ganho rola mais um dado
   levelUp: { points: 3, auto: 1, die: 12, hpAttribute: null },
@@ -154,21 +179,24 @@ Já vêm do pacote:
 
 - tipos de habilidade e a barra que gastam, pontos e dado de vida por nível, modificador de rolagem e condições dos tokens;
 - nome do sistema (título da aba, "Novidades do …", texto de importação de fichas);
-- cores de destaque, fórmula de iniciativa, críticos e Air Break;
+- dado e tipo de teste, perícias, pontos de sorte, dados do personagem, moedas e equipamento;
+- cores de destaque, fórmula de iniciativa, resultados especiais e Air Break;
 - página de regras (título, subtítulo, seções e destaques);
 - página de lore (título, subtítulo e seções);
 - **ficha (etapa 2):** atributos e rótulos, atributos principais, migração de fichas antigas, barras de recurso (rótulo, cor, máximo, edição), CA e outros valores derivados, overheat, regeneração por turno, descanso curto/longo, máximos por nível no level-up e drenos de efeitos.
 
-Ainda estão fixos no código, previstos para as próximas etapas:
+Iguais em todos os sistemas, de propósito:
 
-- perícias: o app não tem perícias separadas hoje; quando houver, entram em `sheet.skills`;
-- nível 10 de "ficha em campanha" no level-up (`rampageRules.js`);
-- ferimentos 25/50/75% e dicas (`woundTier`, `tipText`), e o destaque verde/vermelho do 20 e do 1 natural;
-- foco (Inspiração/Certeza) e as regras de descanso longo em `App.jsx` e `sheetModel.js`;
-- raios do Kaka (`userPersonalizations.js`, gasta PE fixo);
-- inventário e habilidades (`Inventory.jsx`, `AbilityCard.jsx`);
-- efeitos de zona, mapa e rodadas (`src/utils/zoneEffects.js`, `mapAreas.js`, `roundTracker.js`);
-- as demais cores (`src/styles/themes.css`) e o changelog (`src/data/changelogData.js`).
+- quanto cada descanso recupera, e as vantagens (um dado a mais, fica o melhor);
+- o brilho dos extremos (1, 2, 19 e 20), que só existe no d20; em sistemas de tirar baixo, as cores se invertem;
+- mapa, áreas, rodadas e efeitos por turno;
+- as cores de fundo e texto (`src/styles/themes.css`).
+
+Exclusivo da mesa do Cataclysm: os raios do Kaka (`userPersonalizations.js`).
+
+## Tour de novidades
+
+Os passos ficam em `src/data/tourSteps.js`. Mudar `TOUR_VERSION` oferece o tour de novo a todas as contas. O estado fica em `users/{nome}/preferences/tour` (`version`, `step`, `done`), e `done` só é gravado pelo botão Concluir do último passo.
 
 ## Decisões registradas
 

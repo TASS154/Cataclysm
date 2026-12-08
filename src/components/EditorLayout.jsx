@@ -8,6 +8,7 @@ import SessionAlerts from "./SessionAlerts";
 import SessionFeed from "./SessionFeed";
 import SessionMedia from "./SessionMedia";
 import SessionRecorder from "./SessionRecorder";
+import Tour from "./Tour";
 import VitalsStrip, { VitalBar } from "./VitalsStrip";
 import { useSessionFeed } from "../hooks/useSessionFeed";
 import { useSessionPresence } from "../hooks/useSessionPresence";
@@ -16,7 +17,7 @@ import { joinCampaign } from "../services/campaignService";
 import { createSession } from "../services/sessionService";
 import { switchSystem } from "../services/systemService";
 import { isMestreAccount } from "../utils/mestreAccount";
-import { RESOURCES, resourceMax, statResolver } from "../utils/rampageRules";
+import { RESOURCES, resourceMax, skillCheck, statResolver } from "../utils/rampageRules";
 import { buildUpdatedSheet, getEffectiveStats } from "../utils/sheetModel";
 import { RollContext } from "../context/RollContext";
 import { hasLore, isFromActiveSystem, sheetSystemId, system } from "../systems";
@@ -96,12 +97,13 @@ function SheetHeader({ store, onRequestLevelUp, onRequestRest }) {
             >
               Principal
             </button>
-            <button type="button" className="chip" onClick={onRequestRest}>
+            <button type="button" className="chip" data-tour="rest" onClick={onRequestRest}>
               Descansar
             </button>
             <button
               type="button"
               className={`chip ${sheet.shelved ? "chip--on" : ""}`}
+              data-tour="shelve"
               aria-pressed={!!sheet.shelved}
               title="Fichas engavetadas saem da lista principal, sem serem apagadas"
               onClick={() => commitSheet({ ...sheet, shelved: !sheet.shelved })}
@@ -181,6 +183,7 @@ export default function EditorLayout({
   sessionId,
   username,
   store,
+  tour,
   themeToggle,
   levelUpPulse,
   onLogout,
@@ -243,14 +246,17 @@ export default function EditorLayout({
     resolve: statResolver(effectiveStats),
     rollText: rollAbility,
     rollAttribute: (key) => rollCheck({ attributeKey: key }),
+    rollSkill: (key) => rollCheck(skillCheck(key, sheet)),
   };
   const rollRequest = (request) => {
     const wanted = characters.find((c) => c.id === request.characters?.[username]);
+    const who = wanted && wanted.id !== sheet.id ? buildUpdatedSheet(wanted) : sheet;
     return rollCheck({
       attributeKey: request.attribute,
+      bonus: request.skill ? skillCheck(request.skill, who).bonus : 0,
       rollMode: request.mode,
       title: request.title,
-      who: wanted && wanted.id !== sheet.id ? buildUpdatedSheet(wanted) : sheet,
+      who,
       requestId: request.id,
       gmOnly: request.secret,
     });
@@ -339,6 +345,7 @@ export default function EditorLayout({
           name={isGM ? "Mestre" : hasSheet ? `${sheet.name} (${username})` : username}
         />
       )}
+      {!sessionId && !loading && tour.phase !== "closed" && <Tour tour={tour} onShow={show} />}
       <aside className="shell-panel shell-menu">
         <div className="brand">
           <div>
@@ -361,7 +368,7 @@ export default function EditorLayout({
             onPicked={() => show("main", "sheet")}
           />
           {canGm ? (
-            <button type="button" className="menu-item" onClick={() => navigate("/bestiario")}>
+            <button type="button" className="menu-item" data-tour="bestiary" onClick={() => navigate("/bestiario")}>
               Bestiário{shelved.length > 0 && ` (${shelved.length})`}
             </button>
           ) : (
@@ -398,11 +405,11 @@ export default function EditorLayout({
               <SessionMedia session={session?.shelved && !isGM ? null : session} isGM={isGM} />
             </>
           ) : (
-            <button type="button" className="menu-item" onClick={() => navigate("/join")}>
+            <button type="button" className="menu-item" data-tour="join" onClick={() => navigate("/join")}>
               Sessões abertas
             </button>
           )}
-          <button type="button" className="menu-item" onClick={() => navigate("/campanhas")}>
+          <button type="button" className="menu-item" data-tour="campaigns" onClick={() => navigate("/campanhas")}>
             Campanhas
           </button>
           {canGm && !sessionId && (
@@ -410,7 +417,7 @@ export default function EditorLayout({
               <button type="button" className="menu-item" onClick={quickSession} disabled={creatingSession}>
                 {creatingSession ? "Criando…" : "Criar sessão rápida"}
               </button>
-              <button type="button" className="menu-item" onClick={() => onOpenSessionWizard()}>
+              <button type="button" className="menu-item" data-tour="prepare" onClick={() => onOpenSessionWizard()}>
                 Preparar sessão
               </button>
             </>
@@ -421,7 +428,7 @@ export default function EditorLayout({
           <button type="button" className="menu-item" onClick={() => navigate("/regras")}>
             Regras
           </button>
-          <button type="button" className="menu-item" onClick={() => navigate("/sistemas")}>
+          <button type="button" className="menu-item" data-tour="systems" onClick={() => navigate("/sistemas")}>
             Sistemas de regras
           </button>
           {hasLore && (
@@ -435,6 +442,11 @@ export default function EditorLayout({
           <button type="button" className="menu-item" onClick={() => navigate("/biblioteca")}>
             Imagens e sons
           </button>
+          {!sessionId && (
+            <button type="button" className="menu-item" data-tour="tour" onClick={tour.open}>
+              Tour de novidades
+            </button>
+          )}
         </section>
         <details className="menu-more">
           <summary>Importar, exportar e duplicar</summary>

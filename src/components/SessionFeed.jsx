@@ -21,7 +21,12 @@ function RollEntry({ entry }) {
           {entry.modifier ? <span>{entry.modifier > 0 ? `+${entry.modifier}` : entry.modifier}</span> : null}
         </small>
       </span>
-      <strong>{entry.total}</strong>
+      <strong>
+        {entry.total}
+        {entry.success !== undefined && (
+          <small className={`feed-verdict ${entry.success ? "is-pass" : "is-fail"}`}> {entry.success ? "sucesso" : "falha"}</small>
+        )}
+      </strong>
     </div>
   );
 }
@@ -34,7 +39,8 @@ function RequestEntry({ entry, feed, isGM }) {
       <ul>
         {(entry.targets || []).map((name) => {
           const answer = feed.find((r) => r.requestId === entry.id && r.roller === name);
-          const verdict = isGM && entry.dc > 0 && answer ? (answer.total >= entry.dc ? "is-pass" : "is-fail") : "";
+          const passed = answer?.success ?? (isGM && entry.dc > 0 && answer ? answer.total >= entry.dc : undefined);
+          const verdict = passed === undefined ? "" : passed ? "is-pass" : "is-fail";
           return (
             <li key={name}>
               <span>{answer?.characterName || name}</span>

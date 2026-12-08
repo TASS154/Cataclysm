@@ -643,10 +643,14 @@ button { cursor: pointer; border: none; }
 /* Panels / two-column section */
 .two-columns { 
   margin-top: 0; 
-  display: grid; 
-  grid-template-columns: 1fr 1fr; 
-  gap: 24px; 
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 16px;
 }
+/* Lado a lado só quando as barras e os atributos cabem. */
+.two-columns > * { flex: 1 1 min(100%, 230px); min-width: 0; }
+.two-columns > :first-child { flex-basis: min(100%, 320px); }
 .panel {
   background: rgba(255,255,255,0.03);
   padding: 20px;
@@ -725,11 +729,13 @@ button { cursor: pointer; border: none; }
 /* Stats */
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(max(76px, 30%), 1fr)); /* no máximo 3 por linha */
   gap: 10px;
 }
 
 .stat-cell {
+  min-width: 0;
+  overflow-wrap: anywhere;
   background: rgba(255,255,255,0.03);
   padding: 12px;
   border-radius: var(--radius-sm);
@@ -1186,10 +1192,6 @@ textarea.input-login {
     order: 2;
   }
 
-  .two-columns {
-    grid-template-columns: 1fr;
-    gap: 18px;
-  }
 }
 
 @media (max-width: 768px) {

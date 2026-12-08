@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "vite";
 import { compileFormula } from "../src/systems/formula.js";
-import { TEMPLATES, buildPack, fillSystem, newKey, validateSystem } from "../src/systems/custom.js";
+import { TEMPLATES, buildPack, fillSystem, finishSystem, newKey, validateSystem } from "../src/systems/custom.js";
 
 const calc = (text, values = {}) => compileFormula(text, Object.keys(values)).run(values);
 const template = (id) => ({ ...TEMPLATES.find((t) => t.id === id).data, id: "sis-teste", name: "Teste" });
@@ -44,6 +44,7 @@ test("uma chave nova não repete as que já existem", () => {
   assert.equal(newKey("Força", ["forca"], "x"), "forca2");
   assert.equal(newKey("HP", [], "x"), "hp2");
   assert.equal(newKey("🔥", [], "condicao"), "condicao");
+  assert.equal(newKey("2 Mãos", [], "espaco"), "espaco2maos");
 });
 
 test("o pacote calcula barras e valores pelo modificador", () => {
@@ -55,6 +56,41 @@ test("o pacote calcula barras e valores pelo modificador", () => {
   assert.equal(pack.sheet.derived[1].compute(sheet, stat), 3);
   assert.equal(pack.sheet.resources[1].defaultMax(sheet), 19);
   assert.deepEqual(pack.sheet.newSheet.bars, { hp: 8, maxHp: 8, mana: 4 });
+});
+
+test("um arquivo estranho vira um sistema que abre, sem campos desconhecidos", () => {
+  const data = finishSystem(
+    fillSystem({
+      name: 7,
+      accent: "url(x)",
+      invasor: { a: 1 },
+      attributes: [null, "x", { key: "a.b", label: "FOR", initial: "3" }, { key: "for", label: "DES" }, { key: "for", label: "CON" }],
+      skills: [{ label: "Luta", attribute: "sumiu" }],
+      infoFields: [{ key: "dominantField", label: "Clã" }],
+      resources: "nada",
+      criticals: { 1: {} },
+    })
+  );
+  assert.equal(data.name, "7");
+  assert.equal(data.invasor, undefined);
+  assert.match(data.accent, /^#/);
+  assert.deepEqual(data.attributes.map((a) => a.key), ["for2", "for", "con"]);
+  assert.equal(data.attributes[0].initial, 3);
+  assert.equal(data.skills[0].attribute, "");
+  assert.equal(data.infoFields[0].key, "cla");
+  assert.equal(data.resources[0].key, "hp");
+  assert.doesNotThrow(() => buildPack({ ...data, id: "x" }));
+  assert.deepEqual(finishSystem(fillSystem(data)), data);
+});
+
+test("validação do dado de teste, dos pontos de sorte e dos resultados repetidos", () => {
+  const tabs = (patch) => validateSystem({ ...template("d20"), ...patch }).map((e) => e.tab);
+  assert.deepEqual(tabs({ test: "1d7" }), ["basico"]);
+  assert.deepEqual(tabs({ test: "2d6" }), []);
+  assert.deepEqual(tabs({ test: "2d6", focus: { inspiration: "Sorte", certainty: "Certeza", certaintyValue: 6 } }), ["jogo"]);
+  assert.deepEqual(tabs({ focus: { inspiration: "Sorte", certainty: "Certeza", certaintyValue: 21 } }), ["jogo"]);
+  assert.deepEqual(tabs({ criticals: [{ value: 1, title: "a" }, { value: 1, title: "b" }] }), ["jogo"]);
+  assert.deepEqual(tabs({ lore: [{ title: "", text: "x" }] }), ["textos"]);
 });
 
 async function load(data) {
@@ -91,4 +127,38 @@ test("sem dado de vida, subir de nível segue a conta e dá para desfazer", () =
 test("fichas antigas, sem sistema anotado, são do Cataclysm", () => {
   assert.equal(simple.isFromActiveSystem({}), false);
   assert.equal(simple.isFromActiveSystem({ systemId: "sis-teste" }), true);
+});
+
+test("a cópia editável do Cataclysm dá os mesmos números que o pacote original", () => {
+  const original = simple.PACKS.cataclysm;
+  assert.deepEqual(validateSystem(original.data), []);
+  const copy = buildPack({ ...JSON.parse(JSON.stringify(finishSystem(fillSystem(original.data)))), id: "copia" });
+  const code = simple.normalizeSheetDef(original.sheet);
+  const def = simple.normalizeSheetDef(copy.sheet);
+  assert.deepEqual(def.attributes.map((a) => [a.key, a.core]), code.attributes.map((a) => [a.key, a.core]));
+  assert.deepEqual(def.resources.map((r) => [r.key, r.maxKey, r.color, r.restOnRest, r.maxEditable]), code.resources.map((r) => [r.key, r.maxKey, r.color, r.restOnRest, r.maxEditable]));
+  assert.deepEqual(def.abilityTypes.map((t) => [t.value, t.resource, t.fields]), code.abilityTypes.map((t) => [t.value, t.resource, t.fields]));
+  assert.deepEqual(copy.dice.criticals, original.dice.criticals);
+  for (let level = 1; level <= 20; level++) {
+    const stats = { fis: level, des: 7, men: 3 };
+    const sheet = { level, stats };
+    const stat = (k) => stats[k] || 0;
+    assert.equal(def.derived[0].compute(sheet, stat), code.derived[0].compute(sheet, stat), `CA no nível ${level}`);
+    assert.equal(def.fieldDiscount(level), code.fieldDiscount(level), `desconto no nível ${level}`);
+    code.resources.forEach((r, i) => {
+      if (r.perLevel) assert.equal(def.resources[i].defaultMax(sheet), r.perLevel * level);
+      if (r.turnRegenPerLevel) assert.equal(def.resources[i].turnRegen(sheet), r.turnRegenPerLevel * level);
+    });
+    assert.equal(copy.dice.special.test(level), original.dice.special.test(level));
+  }
+});
+
+const percent = await load(template("percentual"));
+
+test("em sistema de rolar abaixo, vantagem fica com o menor dado", () => {
+  assert.deepEqual(percent.TEST, { count: 1, sides: 100, dice: "1d100", under: true });
+  assert.equal(percent.testDice("advantage"), "2d100kl1");
+  assert.equal(percent.testDice("disadvantage"), "2d100kh1");
+  assert.equal(simple.testDice("advantage"), "2d20kh1");
+  assert.deepEqual(percent.skillCheck("lutar", { skills: { lutar: 45 } }), { attributeKey: "puro", bonus: 45, title: "Lutar" });
 });

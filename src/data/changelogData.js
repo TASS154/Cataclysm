@@ -1,7 +1,36 @@
 /** Versão exibida no badge de novidades (login). Incremente a cada release. */
-export const APP_CHANGELOG_VERSION = "3.3.0";
+export const APP_CHANGELOG_VERSION = "3.4.0";
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: "3.4.0",
+    date: "2026-12-08",
+    title: "Tour de novidades e sistemas completos",
+    sections: [
+      {
+        heading: "Para todos",
+        items: [
+          "Um tour mostra o que mudou. Se você sair no meio, ele continua de onde parou na próxima vez. Para rever, use o menu.",
+          "Ao entrar numa sessão, aparecem só as fichas do sistema dela.",
+        ],
+      },
+      {
+        heading: "Para o mestre",
+        items: [
+          "Sistemas de regras: escolha o dado dos testes, crie perícias, moedas, equipamento, pontos de sorte, resultados especiais e lore.",
+          "Testes de tirar o valor ou menos, como nos jogos de d100.",
+          "Copie o Cataclysm como base, ou troque sistemas por arquivo com outros mestres.",
+        ],
+      },
+      {
+        heading: "Correções",
+        items: [
+          "Em telas médias, o quadro de atributos passava da borda da ficha.",
+          "Os termos importantes voltaram a ficar destacados na página de regras.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.3.0",
     date: "2026-12-08",

@@ -6,7 +6,7 @@
  *
  * `base` é sempre a última versão que os dois lados tinham em comum.
  */
-const NESTED = ["bars", "stats", "overheat", "characterInfo", "coins"];
+const NESTED = ["bars", "stats", "overheat", "characterInfo", "coins", "skills"];
 // `stats` é gravado inteiro: fichas antigas têm outras chaves e não podem ficar misturadas.
 const PATCH_NESTED = NESTED.filter((k) => k !== "stats");
 

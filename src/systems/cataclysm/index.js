@@ -4,6 +4,7 @@
  */
 import { rulesSections, highlightPatterns } from "./rules";
 import { sheet } from "./sheet";
+import { data } from "./data";
 
 export default {
   id: "cataclysm",
@@ -18,6 +19,7 @@ export default {
     highlightPatterns,
   },
   sheet,
+  data, // versão editável, para outros mestres copiarem pela tela
   dice: {
     criticals: {
       1: { title: "Falha Crítica", detail: "Consequência grave, temporária ou permanente." },
@@ -26,6 +28,11 @@ export default {
       20: { title: "Acerto Crítico (20)", detail: "Dobra os dados de dano e concede vantagem narrativa significativa." },
     },
     // Air Break: total final múltiplo de 7.
-    isAirBreak: (total) => total !== 0 && total % 7 === 0,
+    special: {
+      name: "Air Break",
+      detail: "Total múltiplo de 7 (também com crítico). Dano ×2,5 e recupera metade das barras atuais.",
+      recover: true,
+      test: (total) => total !== 0 && total % 7 === 0,
+    },
   },
 };

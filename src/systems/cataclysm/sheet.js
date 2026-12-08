@@ -53,7 +53,7 @@ export const sheet = {
       overheat: "vigor", overheatLabel: "Vigor", restOnRest: true,
     },
     {
-      key: "hp", label: "Vida (HP)", color: "bar-red",
+      key: "hp", label: "Vida (HP)", short: "PV", color: "bar-red",
       maxKey: "maxHp", defaultMax: (s) => Number(s?.bars?.hp) || 0, maxEditable: true,
       restOnRest: true,
     },
@@ -101,7 +101,12 @@ export const sheet = {
   ],
 
   /** Por nível: 3 pontos livres, +1 no atributo inicial e 1d12 de PV, mais 1d12 por ponto ganho em FIS. */
-  levelUp: { points: 3, auto: 1, die: 12, hpAttribute: "fis" },
+  // As fichas de nível 10 ou mais são de antes do atributo inicial: podem escolher na hora de subir.
+  levelUp: { points: 3, auto: 1, die: 12, hpAttribute: "fis", initialOptionalFrom: 10 },
+
+  /** Desconto (%) nas magias do campo dominado. */
+  fieldDiscount: (level) => (level >= 17 ? 50 : level >= 13 ? 40 : 30),
+  fieldDiscountNote: "Magias do mesmo campo custam 30% menos (40% ao nível 13, 50% ao nível 17).",
 
   /** Valores iniciais de uma ficha nova (atributos começam em 0). */
   newSheet: {

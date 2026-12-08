@@ -45,6 +45,7 @@ import {
 import MapToken from "./MapToken";
 import TokenMenu from "./TokenMenu";
 import AskTestDialog from "./AskTestDialog";
+import { fitsSession } from "../systems";
 import { requestPause } from "../services/pauseRequest";
 import { isNpcToken } from "../services/combatActions";
 import { useMapViewport } from "../hooks/useMapViewport";
@@ -208,7 +209,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
       return;
     }
     getDocs(collection(db, "users", username, "characters")).then((snap) => {
-      setMyCharacters(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !c.shelved));
+      setMyCharacters(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !c.shelved && fitsSession(c, session)));
       setShowJoinOverlay(true);
     });
   }, [username, session, isGM, hasMyToken]);
@@ -242,7 +243,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
     if (!username) return;
     if (myCharacters.length > 0) return;
     const snap = await getDocs(collection(db, "users", username, "characters"));
-    setMyCharacters(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !c.shelved));
+    setMyCharacters(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !c.shelved && fitsSession(c, session)));
   };
 
   const handlePickCharacterInMap = async (character) => {
@@ -866,7 +867,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
             <h3>{showAddOwnToken ? "Adicionar token (invocação)" : "Adicionar seu personagem"}</h3>
             {myCharacters.length === 0 ? (
               <>
-                <p className="muted">Você não tem fichas. Crie uma ficha antes de entrar na sessão.</p>
+                <p className="muted">Você não tem fichas do sistema desta sessão. Crie uma antes de entrar.</p>
                 <button type="button" className="btn-primary fullwidth" onClick={handleBack}>
                   Voltar às fichas
                 </button>

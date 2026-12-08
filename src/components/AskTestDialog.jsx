@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { saveSessionRoll } from "../services/sessionRollService";
-import { ALL_STATS, STAT_LABELS } from "../utils/rampageRules";
+import { ALL_STATS, SKILLS, STAT_LABELS, TEST, skillCheck } from "../utils/rampageRules";
 import { notifyError, toast } from "../ui/feedback";
 
 /** O mestre escolhe quem precisa rolar e o quê. `players`: [{ username, name, characterId }]. */
@@ -17,6 +17,9 @@ export default function AskTestDialog({ sessionId, username, players, preselecte
 
   const toggle = (name) => setTargets((list) => (list.includes(name) ? list.filter((n) => n !== name) : [...list, name]));
 
+  const skill = attribute.startsWith("pericia:") ? attribute.slice(8) : "";
+  const name = skill ? skillCheck(skill).title : STAT_LABELS[attribute] || attribute;
+
   const send = async (e) => {
     e.preventDefault();
     if (!targets.length) return notifyError("Escolha pelo menos uma pessoa.");
@@ -24,8 +27,9 @@ export default function AskTestDialog({ sessionId, username, players, preselecte
       kind: "request",
       roller: username,
       characterName: "Mestre",
-      title: title.trim() || (attribute === "puro" ? "Teste" : `Teste de ${STAT_LABELS[attribute] || attribute}`),
-      attribute,
+      title: title.trim() || (attribute === "puro" ? "Teste" : `Teste de ${name}`),
+      attribute: skill ? skillCheck(skill).attributeKey : attribute,
+      ...(skill ? { skill, skillLabel: name } : {}),
       mode,
       dc: Number(dc) || 0,
       secret,
@@ -62,14 +66,23 @@ export default function AskTestDialog({ sessionId, username, players, preselecte
           ))}
         </fieldset>
         <label className="ui-dialog-field">
-          <span>Atributo</span>
+          <span>{SKILLS.length ? "Atributo ou perícia" : "Atributo"}</span>
           <select className="input-login" value={attribute} onChange={(e) => setAttribute(e.target.value)}>
             {ALL_STATS.map((k) => (
               <option key={k} value={k}>
                 {STAT_LABELS[k] || k}
               </option>
             ))}
-            <option value="puro">Só o d20</option>
+            {SKILLS.length > 0 && (
+              <optgroup label="Perícias">
+                {SKILLS.map((s) => (
+                  <option key={s.key} value={`pericia:${s.key}`}>
+                    {s.label}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <option value="puro">Só o dado ({TEST.dice})</option>
           </select>
         </label>
         <label className="ui-dialog-field">
@@ -84,10 +97,12 @@ export default function AskTestDialog({ sessionId, username, players, preselecte
             <option value="disadvantage">Desvantagem</option>
           </select>
         </label>
-        <label className="ui-dialog-field">
-          <span>Dificuldade (opcional, só você vê)</span>
-          <input type="number" min={0} className="input-login" value={dc} onChange={(e) => setDc(e.target.value)} />
-        </label>
+        {!TEST.under && (
+          <label className="ui-dialog-field">
+            <span>Dificuldade (opcional, só você vê)</span>
+            <input type="number" min={0} className="input-login" value={dc} onChange={(e) => setDc(e.target.value)} />
+          </label>
+        )}
         <label className="check-line">
           <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} />
           Só você e quem rolou veem o resultado

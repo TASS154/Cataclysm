@@ -5,13 +5,14 @@ import { DICE_MODES, TUMBLE_MS, getDiceMode, preloadDice, rollDice, setDiceMode 
 import { getRollHistory, saveRollToHistory } from "../services/rollHistoryService";
 import { saveSessionRoll } from "../services/sessionRollService";
 import { updateSession } from "../services/sessionService";
-import { ALL_STATS, STAT_LABELS, critEffect, isAirBreak, rollModifier, statResolver, tipText } from "../utils/rampageRules";
-import { getEffectiveStats } from "../utils/sheetModel";
+import { ALL_STATS, FOCUS, SKILLS, STAT_LABELS, TEST, critEffect, isSpecialTotal, rollModifier, skillCheck, statResolver, testDice } from "../utils/rampageRules";
+import { focusActiveText, getEffectiveStats } from "../utils/sheetModel";
 import { notifyError, toast } from "../ui/feedback";
 import { system } from "../systems";
 import "./DiceRoller.css";
 
-const CERTAINTY_VALUE = 19;
+const TEST_DIE = `d${TEST.sides}`;
+const isTestDice = (type, count) => type === TEST_DIE && Number(count) === TEST.count;
 const MODES = [
   { id: "normal", label: "Normal" },
   { id: "advantage", label: "Vantagem" },
@@ -60,8 +61,8 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
   const resolve = statResolver(stats);
 
   const [tab, setTab] = useState("roll");
-  const [type, setType] = useState("d20");
-  const [count, setCount] = useState(1);
+  const [type, setType] = useState(TEST_DIE);
+  const [count, setCount] = useState(TEST.count);
   const [attribute, setAttribute] = useState("puro");
   const [manualMod, setManualMod] = useState("");
   const [mode, setMode] = useState("normal");
@@ -104,12 +105,14 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
 
   useEffect(() => () => clearTimeout(settleTimer.current), []);
 
-  const isSingleD20 = type === "d20" && Number(count) === 1;
-  const modifier = (attribute === "puro" ? 0 : rollModifier(stats[attribute])) + (Number(manualMod) || 0);
+  const isTest = isTestDice(type, count);
+  // "pericia:luta" no seletor é uma perícia; o resto é atributo.
+  const picked = attribute.startsWith("pericia:") ? skillCheck(attribute.slice(8), sheet) : { attributeKey: attribute, bonus: 0 };
+  const modifier = (picked.attributeKey === "puro" ? 0 : rollModifier(stats[picked.attributeKey])) + picked.bonus + (Number(manualMod) || 0);
 
-  const notifyAirBreak = (roll, who) => {
-    // Air Break: avisa só o mestre da sessão (não o jogador)
-    if (!sessionId || roll.natural === null || !isAirBreak(roll.total)) return;
+  /** Regra especial do sistema (no Cataclysm, o Air Break): avisa só o mestre da sessão, não o jogador. */
+  const notifySpecial = (roll, who, isCheck) => {
+    if (!sessionId || (roll.natural === null && !isCheck) || !isSpecialTotal(roll.total)) return;
     updateSession(sessionId, {
       lastAirBreak: {
         at: Date.now(),
@@ -117,16 +120,17 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
         characterName: who?.name || username || "?",
         characterId: who?.id || null,
         ownerUsername: username || null,
-        d20: roll.natural,
+        d20: roll.natural ?? roll.total - roll.modifier,
         total: roll.total,
-        detail: tipText("air-break") || "",
+        detail: system.dice.special.detail || "",
       },
     }).catch(console.error);
   };
 
   /** Mostra, publica na mesa e guarda no histórico. */
-  const present = (roll, { label, attributeKey = "puro", kind = "roll", who = sheet, requestId, gmOnly = false } = {}) => {
-    setResult({ ...roll, label, id: Date.now() + Math.random() });
+  const present = (roll, { label, attributeKey = "puro", kind = "roll", who = sheet, requestId, gmOnly = false, isCheck = false, target = null } = {}) => {
+    const verdict = target === null ? {} : { target, success: roll.total <= target };
+    setResult({ ...roll, ...verdict, face: roll.natural ?? (isCheck ? roll.total - roll.modifier : null), label, id: Date.now() + Math.random() });
     setSettled(roll.animation !== "light");
     clearTimeout(settleTimer.current);
     const wait = roll.animation !== "light" ? 0 : TUMBLE_MS + Math.min(roll.dice.length, 8) * 45;
@@ -141,6 +145,7 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
       modifier: roll.modifier,
       total: roll.total,
       attribute: attributeKey,
+      ...verdict,
     };
     if (username) saveRollToHistory(username, payload);
     if (sessionId) {
@@ -153,56 +158,56 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
         ...(requestId ? { requestId } : {}),
       });
     }
-    notifyAirBreak(roll, who);
+    notifySpecial(roll, who, isCheck);
   };
 
   /**
-   * Rola dados com um atributo somado. Um d20 sozinho aceita vantagem e gasta a Inspiração ou Certeza ativa.
+   * Rola dados com um atributo somado. Os dados de teste do sistema aceitam vantagem e gastam o poder ativo.
+   * Em sistemas de rolar abaixo, atributo e bônus viram o alvo em vez de somar.
    * `who` é a ficha que rola, quando não é a que está aberta.
    */
-  const rollCheck = async ({ dieType = "d20", amount = 1, rollMode = "normal", attributeKey = "puro", bonus = 0, title, who = sheet, ...extra }) => {
-    const single = dieType === "d20" && Number(amount) === 1;
+  const rollCheck = async ({ dieType = TEST_DIE, amount = TEST.count, rollMode = "normal", attributeKey = "puro", bonus = 0, title, who = sheet, ...extra }) => {
+    const single = isTestDice(dieType, amount);
     const own = who?.id === sheet?.id;
     const activePower = own ? power : null;
     if (activePower && !single) {
-      notifyError("Inspiração e Certeza valem para um único d20.");
+      notifyError(`Com um poder ativo, role um teste (${TEST.dice}).`);
       return null;
     }
     const certain = activePower === "certainty";
     const picked = certain || !single ? "normal" : activePower === "inspiration" ? "advantage" : rollMode;
     const dice =
-      picked === "advantage"
-        ? "2d20kh1"
-        : picked === "disadvantage"
-          ? "2d20kl1"
-          : `${Math.max(1, Math.min(MAX_DICE, Math.floor(Number(amount)) || 1))}${dieType}`;
+      single
+        ? testDice(picked)
+        : `${Math.max(1, Math.min(MAX_DICE, Math.floor(Number(amount)) || 1))}${dieType}`;
     const name = certain
-      ? "Certeza"
+      ? FOCUS.certainty
       : activePower === "inspiration"
-        ? "Inspiração"
+        ? FOCUS.inspiration
         : picked === "normal"
           ? dice
           : MODES.find((m) => m.id === picked).label;
     const base = own ? stats : getEffectiveStats(who);
     const mod = (attributeKey === "puro" ? 0 : rollModifier(base[attributeKey])) + (Number(bonus) || 0);
+    const target = TEST.under && single && (attributeKey !== "puro" || mod !== 0) ? mod : null;
     const roll = await throwFormula(
-      `${dice}${mod < 0 ? "-" : "+"}${Math.abs(mod)}`,
-      certain ? { forced: CERTAINTY_VALUE } : undefined
+      target !== null ? dice : `${dice}${mod < 0 ? "-" : "+"}${Math.abs(mod)}`,
+      certain ? { forced: FOCUS.certaintyValue } : undefined
     );
     if (!roll) return null;
     if (roll.error) {
       notifyError(roll.error);
       return null;
     }
-    const attrText = attributeKey === "puro" ? "" : ` + ${STAT_LABELS[attributeKey] || attributeKey}`;
+    const attrText = attributeKey === "puro" ? "" : ` ${target === null ? "+" : "≤"} ${STAT_LABELS[attributeKey] || attributeKey}`;
     const label = `${title ? `${title}: ` : ""}${name}${attrText}`;
-    present(roll, { label, attributeKey, who, ...extra });
+    present(roll, { label, attributeKey, who, isCheck: single, target, ...extra });
     if (activePower && onCommitSheet) onCommitSheet((s) => ({ ...s, pendingRollPower: null }));
     return { ...roll, label };
   };
 
   const rollSelected = () =>
-    rollCheck({ dieType: type, amount: count, rollMode: mode, attributeKey: attribute, bonus: manualMod });
+    rollCheck({ dieType: type, amount: count, rollMode: mode, ...picked, bonus: picked.bonus + (Number(manualMod) || 0) });
 
   const rollText = async (text, label = text) => {
     const roll = await throwFormula(text);
@@ -226,7 +231,7 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
   const rollShortcut = async (sc) => {
     // Atalhos antigos guardam o atributo à parte da fórmula.
     const attr = sc.modifierAttr && sc.modifierAttr !== "puro" ? `+${sc.modifierAttr}` : "";
-    const error = await rollText(`${sc.diceString || "1d20"}${attr}`, sc.label);
+    const error = await rollText(`${sc.diceString || TEST.dice}${attr}`, sc.label);
     if (error) notifyError(`${sc.label}: ${error}`);
   };
 
@@ -266,13 +271,13 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
     });
   };
 
-  const tip = settled && result ? critEffect(result.natural) : null;
-  const tone = settled && (result?.natural === 20 ? "max" : result?.natural === 1 ? "min" : "");
+  const tip = settled && result ? critEffect(result.face) : null;
+  const tone = settled && ({ max: "max", min: "min" }[dieTone({ sides: 20, value: result?.natural })] || "");
   const shownHistory = history.filter((r) =>
     String(r.diceString || "").toLowerCase().includes(historyFilter.toLowerCase())
   );
-  const rollLabel = `Rolar ${isSingleD20 && mode !== "normal" ? "2d20" : `${count || 1}${type}`}${
-    modifier ? ` ${signed(modifier)}` : ""
+  const rollLabel = `Rolar ${isTest && mode !== "normal" ? `${TEST.count + 1}${type}` : `${count || 1}${type}`}${
+    !modifier ? "" : TEST.under && isTest ? ` ≤ ${modifier}` : ` ${signed(modifier)}`
   }`;
 
   return (
@@ -300,6 +305,11 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
                   {result.modifier !== 0 && <span className="dice-mod">{signed(result.modifier)}</span>}
                 </div>
                 <strong className={`dice-total ${settled ? "is-settled" : ""}`}>{settled ? result.total : "…"}</strong>
+                {settled && result.success !== undefined && (
+                  <p className={`dice-verdict ${result.success ? "is-pass" : "is-fail"}`}>
+                    {result.success ? "Sucesso" : "Falha"} (alvo {result.target})
+                  </p>
+                )}
                 {tip && (
                   <p className="dice-tip">
                     <b>{tip.title}.</b> {tip.detail}
@@ -313,7 +323,7 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
 
           {power && (
             <p className="dice-power">
-              {power === "certainty" ? "Certeza ativa: o próximo d20 será 19." : "Inspiração ativa: o próximo d20 terá vantagem."}
+              {focusActiveText(power)}
             </p>
           )}
 
@@ -338,7 +348,7 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
               />
             </label>
             <label>
-              Atributo
+              {SKILLS.length ? "Atributo ou perícia" : "Atributo"}
               <select className="select" value={attribute} onChange={(e) => setAttribute(e.target.value)}>
                 <option value="puro">Nenhum</option>
                 {ALL_STATS.map((k) => (
@@ -346,6 +356,15 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
                     {STAT_LABELS[k] || k} ({rollModifier(stats[k])})
                   </option>
                 ))}
+                {SKILLS.length > 0 && (
+                  <optgroup label="Perícias">
+                    {SKILLS.map((s) => (
+                      <option key={s.key} value={`pericia:${s.key}`}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </label>
             <label>
@@ -360,7 +379,7 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
             </label>
           </div>
 
-          {isSingleD20 && !power && (
+          {isTest && !power && (
             <div className="segmented" role="group" aria-label="Modo da rolagem">
               {MODES.map((m) => (
                 <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => setMode(m.id)}>

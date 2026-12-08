@@ -4,9 +4,13 @@ import {
   CORE_STATS,
   STAT_LABELS,
   LEVEL_UP,
+  getResource,
+  resourceName,
   rollLevelUpDice,
 } from "../utils/rampageRules";
 import "./LevelUpRitual.css";
+
+const HP_NAME = resourceName(getResource("hp"));
 
 /**
  * Overlay de level-up: pontos livres, bônus no atributo inicial e dado de vida, conforme o sistema.
@@ -156,7 +160,7 @@ export default function LevelUpRitual({
       <div className="levelup-panel">
         <h2 id="levelup-title">
           {phase === "alloc" && "Level up!"}
-          {phase === "rolling" && "Rolando PV…"}
+          {phase === "rolling" && `Rolando ${HP_NAME}…`}
           {phase === "done" && "Resultado"}
         </h2>
         <p className="levelup-subtitle">
@@ -250,7 +254,7 @@ export default function LevelUpRitual({
             </div>}
 
             {LEVEL_UP.die > 0 && <div className="levelup-preview">
-              PV: rolará <strong>{dicePreview}d{LEVEL_UP.die}</strong>
+              {HP_NAME}: rolará <strong>{dicePreview}d{LEVEL_UP.die}</strong>
               <span className="muted">
                 {" "}
                 ({levelsGained} do nível
@@ -273,7 +277,7 @@ export default function LevelUpRitual({
                   (requireInitialInInfo && !CORE_STATS.includes(initialStat) && !autoKey)
                 }
               >
-                {LEVEL_UP.die ? "Rolar PV e confirmar" : "Confirmar"}
+                {LEVEL_UP.die ? `Rolar ${HP_NAME} e confirmar` : "Confirmar"}
               </button>
             </div>
           </>
@@ -298,7 +302,7 @@ export default function LevelUpRitual({
             </div>
             {phase === "done" && (
               <div className="levelup-preview">
-                Total PV: <strong>+{finalGain}</strong>
+                Total de {HP_NAME}: <strong>+{finalGain}</strong>
               </div>
             )}
             <div className="levelup-actions">

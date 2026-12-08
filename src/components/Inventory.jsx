@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import AutoTextarea from "../ui/AutoTextarea";
 import DiceChips from "./DiceChips";
+import { system } from "../systems";
 import "./Inventory.css";
 
 const DEFAULT_EQUIPMENT = {
@@ -18,14 +19,7 @@ const DEFAULT_EQUIPMENT = {
   carried: [],
 };
 
-const EQUIPMENT_SLOT_LABELS = {
-  head: "Cabeça",
-  chest: "Peitoral",
-  hands: "Mãos",
-  legs: "Pernas",
-  feet: "Pés",
-  accessory: "Acessório",
-};
+const EQUIPMENT_SLOT_LABELS = Object.fromEntries(system.sheet.equipmentSlots.map((s) => [s.key, s.label]));
 
 export default function Inventory({
   inventory,
@@ -399,33 +393,25 @@ export default function Inventory({
       </div>
 
       <div className="panel">
-      {/* Coins Section */}
-      <div className="coins-section">
-        <div className="coin-field">
-          <span className="coin-icon">🪙</span>
-          <label>Ouro</label>
-          <input
-            type="number"
-            value={coins?.gold || 0}
-            onChange={(e) => onUpdateCoins({ ...coins, gold: Number(e.target.value) || 0 })}
-            onBlur={onSave}
-            className="input-number coin-input"
-            min="0"
-          />
+      {system.sheet.coins.length > 0 && (
+        <div className="coins-section">
+          {system.sheet.coins.map((c) => (
+            <div key={c.key} className="coin-field">
+              <span className="coin-icon">🪙</span>
+              <label htmlFor={`coin-${c.key}`}>{c.label}</label>
+              <input
+                id={`coin-${c.key}`}
+                type="number"
+                value={coins?.[c.key] || 0}
+                onChange={(e) => onUpdateCoins({ ...coins, [c.key]: Number(e.target.value) || 0 })}
+                onBlur={onSave}
+                className="input-number coin-input"
+                min="0"
+              />
+            </div>
+          ))}
         </div>
-        <div className="coin-field">
-          <span className="coin-icon">🪙</span>
-          <label>Prata</label>
-          <input
-            type="number"
-            value={coins?.silver || 0}
-            onChange={(e) => onUpdateCoins({ ...coins, silver: Number(e.target.value) || 0 })}
-            onBlur={onSave}
-            className="input-number coin-input"
-            min="0"
-          />
-        </div>
-      </div>
+      )}
 
       {/* Add New Tag */}
       <div className="tag-manager">

@@ -32,6 +32,9 @@ import { addSheetEffect, askEffect, changeSheetHp } from "../services/combatActi
 import { notifyError, toast } from "../ui/feedback";
 import "./SessionGmPanel.css";
 
+/** Regra especial do sistema sobre o total do teste (no Cataclysm, o Air Break). */
+const SPECIAL = system.dice.special?.name || "Regra especial";
+
 export default function SessionGmPanel({
   session,
   sessionId,
@@ -103,7 +106,7 @@ export default function SessionGmPanel({
   const applyAirBreakToCharacter = async () => {
     const ab = airBreakBanner || session?.lastAirBreak;
     if (!ab?.ownerUsername || !ab?.characterId) {
-      notifyError("Air Break: personagem não identificado. Aplique manualmente (dano ×2,5 + metade das barras atuais).");
+      notifyError(`${SPECIAL}: personagem não identificado. Aplique à mão.`);
       return;
     }
     const sheet = await fetchCharacterSheet(ab.ownerUsername, ab.characterId);
@@ -120,7 +123,7 @@ export default function SessionGmPanel({
     await writeCharacterSheet(ab.ownerUsername, ab.characterId, s);
     await updateSession(sessionId, { lastAirBreak: null });
     setAirBreakBanner(null);
-    toast(`Air Break aplicado em ${ab.characterName}: +metade das barras atuais (lembrete: dano ×2,5).`, "success");
+    toast(`${SPECIAL} em ${ab.characterName}: +metade das barras atuais. ${ab.detail || ""}`, "success");
   };
 
   const dismissAirBreak = async () => {
@@ -277,7 +280,7 @@ export default function SessionGmPanel({
         onClick={() => setShowPanel((v) => !v)}
         title="Ferramentas do mestre: rodadas, mídia, mapas"
       >
-        Ferramentas{airBreakBanner ? " · Air Break!" : ""}
+        Ferramentas{airBreakBanner ? ` · ${SPECIAL}!` : ""}
       </button>
       {airBreakBanner && (
         <div
@@ -296,15 +299,17 @@ export default function SessionGmPanel({
             color: "var(--text-primary, #fff)",
           }}
         >
-          <strong>Air Break!</strong>
+          <strong>{SPECIAL}!</strong>
           <div className="muted small" style={{ marginTop: 6 }}>
-            {airBreakBanner.characterName} ({airBreakBanner.roller}) — d20 {airBreakBanner.d20}, total {airBreakBanner.total}
+            {airBreakBanner.characterName} ({airBreakBanner.roller}) — dado {airBreakBanner.d20}, total {airBreakBanner.total}
           </div>
           <div className="muted small">{airBreakBanner.detail}</div>
           <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-            <button type="button" className="btn-primary small" onClick={applyAirBreakToCharacter}>
-              Aplicar (metade das barras)
-            </button>
+            {system.dice.special?.recover && (
+              <button type="button" className="btn-primary small" onClick={applyAirBreakToCharacter}>
+                Aplicar (metade das barras)
+              </button>
+            )}
             <button type="button" className="btn-outline small" onClick={dismissAirBreak}>
               Dispensar
             </button>
@@ -320,13 +325,15 @@ export default function SessionGmPanel({
 
           {airBreakBanner && (
             <section className="session-gm-block" style={{ borderColor: "rgba(245,158,11,0.5)" }}>
-              <h4>Air Break (só mestre)</h4>
+              <h4>{SPECIAL} (só mestre)</h4>
               <p className="muted small">
-                {airBreakBanner.characterName}: total {airBreakBanner.total} (d20 {airBreakBanner.d20}). Aplica mesmo com crítico.
+                {airBreakBanner.characterName}: total {airBreakBanner.total} (dado {airBreakBanner.d20}). Vale mesmo com crítico.
               </p>
-              <button type="button" className="btn-primary small" onClick={applyAirBreakToCharacter}>
-                Aplicar Air Break
-              </button>
+              {system.dice.special?.recover && (
+                <button type="button" className="btn-primary small" onClick={applyAirBreakToCharacter}>
+                  Aplicar {SPECIAL}
+                </button>
+              )}
             </section>
           )}
 

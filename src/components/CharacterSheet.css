@@ -779,3 +779,11 @@
 .focus-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 4px 0; }
 .focus-row > span { min-width: 130px; }
 .stat-mod { margin-top: 2px; font-size: 14px; font-weight: 700; color: var(--text-secondary); }
+.info-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 12px; }
+.skill-list { list-style: none; margin: 0; padding: 0; }
+.skill-list li { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-top: 1px solid var(--border-color); }
+.skill-list li:first-child { border-top: 0; }
+.skill-list button { flex: 1; min-width: 0; padding: 6px 0; text-align: left; overflow-wrap: anywhere; }
+.skill-list small { margin-left: 6px; color: var(--muted); }
+.skill-list .input-number { width: 64px; }
+.skill-list strong { min-width: 36px; text-align: right; font-variant-numeric: tabular-nums; }

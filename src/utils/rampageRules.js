@@ -12,6 +12,27 @@ export const EMPTY_STATS = Object.fromEntries(SHEET.attributes.map((a) => [a.key
 export const RESOURCES = SHEET.resources;
 export const LEVEL_UP = SHEET.levelUp;
 export const ABILITY_TYPES = SHEET.abilityTypes;
+export const SKILLS = SHEET.skills;
+export const FOCUS = SHEET.focus;
+
+/** Dado dos testes: 1d20, ou o que o sistema usar (2d6, 1d100…). */
+export const TEST = (() => {
+  const [, count, sides] = /^(\d*)d(\d+)$/i.exec(system.dice.test) || [null, "1", "20"];
+  return { count: Number(count) || 1, sides: Number(sides), dice: `${Number(count) || 1}d${sides}`, under: !!system.dice.rollUnder };
+})();
+
+/** Dados de um teste. Vantagem rola um dado a mais e descarta o pior; desvantagem, o melhor. */
+export function testDice(mode = "normal") {
+  if (mode === "normal") return TEST.dice;
+  const keepHigh = (mode === "advantage") !== TEST.under;
+  return `${TEST.count + 1}d${TEST.sides}k${keepHigh ? "h" : "l"}${TEST.count}`;
+}
+
+/** Atributo e bônus de uma perícia numa ficha. Perícia que o sistema não tem (mais) não soma nada. */
+export function skillCheck(key, sheet) {
+  const skill = SKILLS.find((s) => s.key === key);
+  return { attributeKey: skill?.attribute || "puro", bonus: skill ? Number(sheet?.skills?.[key]) || 0 : 0, title: skill?.label };
+}
 /** Exemplo para os campos de dado, com um atributo que existe no sistema. */
 export const DICE_EXAMPLE = CORE_STATS.length ? `1d8+${STAT_LABELS[CORE_STATS[0]]}` : "1d8+2";
 
@@ -56,7 +77,7 @@ export function getResource(name) {
 }
 
 /** Nome curto da barra, para custos e avisos. */
-export const resourceName = (r) => r?.overheatLabel || r?.label || "";
+export const resourceName = (r) => r?.short || r?.overheatLabel || r?.label || "";
 
 /** Máximo padrão (sem valor salvo na ficha). */
 export function resourceDefaultMax(res, sheet, level = Number(sheet?.level) || 1) {
@@ -126,39 +147,31 @@ export function canSpendResource(sheet, resource) {
   return !normalizeOverheat(sheet)[r.overheat];
 }
 
-/** Regen no início do turno: turnRegenPerLevel × nível em cada recurso que o define. */
+/** Barras que se recuperam no início do turno: turnRegenPerLevel × nível, ou a conta turnRegen(ficha). */
+export const REGEN_RESOURCES = RESOURCES.filter((r) => r.turnRegenPerLevel || r.turnRegen);
+
 export function applyTurnRegen(sheet) {
   let s = clone(sheet);
   if (!s.bars) s.bars = {};
   const level = Number(s.level) || 1;
   const maxes = getBarMaxes(s);
-  for (const r of RESOURCES.filter((x) => x.turnRegenPerLevel)) {
-    s.bars[r.key] = Math.min(maxes[r.key], (Number(s.bars[r.key]) || 0) + r.turnRegenPerLevel * level);
+  for (const r of REGEN_RESOURCES) {
+    const gain = r.turnRegen ? r.turnRegen(s) : r.turnRegenPerLevel * level;
+    s.bars[r.key] = Math.min(maxes[r.key], (Number(s.bars[r.key]) || 0) + gain);
   }
   s = clearOverheatIfRecovered(s);
   return s;
 }
 
-/** Texto do pacote para o número natural do d20 (crítico, falha…), ou null. */
+/** Texto do pacote para o número que caiu no dado de teste (crítico, falha…), ou null. */
 export function critEffect(d20) {
   return system.dice.criticals[Number(d20)] || null;
 }
 
-/** Air Break: regra opcional do pacote sobre o total final (aplica mesmo com crítico). */
-export function isAirBreak(finalTotal) {
+/** Regra do pacote que avisa o mestre conforme o total (no Cataclysm, o Air Break). Vale mesmo com crítico. */
+export function isSpecialTotal(finalTotal) {
   const total = Number(finalTotal);
-  return Number.isFinite(total) && !!system.dice.isAirBreak(total);
-}
-
-export function woundTier(damage, maxHp) {
-  const dmg = Number(damage) || 0;
-  const max = Number(maxHp) || 0;
-  if (max <= 0 || dmg <= 0) return null;
-  const pct = dmg / max;
-  if (pct >= 0.75) return { tier: "critico", label: "Ferimento Crítico", pct: 75 };
-  if (pct >= 0.5) return { tier: "grave", label: "Ferimento Grave", pct: 50 };
-  if (pct >= 0.25) return { tier: "leve", label: "Ferimento Leve", pct: 25 };
-  return null;
+  return Number.isFinite(total) && !!system.dice.special?.test(total);
 }
 
 /**
@@ -249,17 +262,11 @@ export function applyLevelUpHp(sheet, fromLevel, toLevel, { fisDelta = 0, rolls:
   return { sheet: s, rolls, gain, fromLevel, toLevel, fisDelta: fisGain, diceCount: rolls.length, snapshot };
 }
 
-/**
- * Fichas já em campanha (lvl >= este valor) não precisam ter initialStat
- * definido na INFO antes do level-up — podem escolher no ritual.
- */
-export const LEGACY_INITIAL_STAT_MIN_LEVEL = 10;
-
 export function needsInitialStatBeforeLevelUp(sheet) {
   const level = Number(sheet?.level) || 0;
   const initial = (sheet?.characterInfo || {}).initialStat;
   if (!LEVEL_UP.auto || CORE_STATS.includes(initial)) return false;
-  if (level >= LEGACY_INITIAL_STAT_MIN_LEVEL) return false;
+  if (LEVEL_UP.initialOptionalFrom && level >= LEVEL_UP.initialOptionalFrom) return false;
   return true;
 }
 
@@ -341,13 +348,13 @@ export function tickEffects(sheet, tickMode) {
     }
     if (ef.damage > 0) {
       s.bars.hp = Math.max(0, (Number(s.bars.hp) || 0) - ef.damage);
-      log.push(`${ef.name || "Efeito"}: -${ef.damage} PV`);
+      log.push(`${ef.name || "Efeito"}: -${ef.damage} ${resourceName(getResource("hp"))}`);
     }
     if (ef.drainType && ef.drainAmount > 0) {
       const barKey = getResource(ef.drainType)?.key;
       if (barKey) {
         s.bars[barKey] = Math.max(0, (Number(s.bars[barKey]) || 0) - ef.drainAmount);
-        log.push(`${ef.name || "Efeito"}: -${ef.drainAmount} ${barKey}`);
+        log.push(`${ef.name || "Efeito"}: -${ef.drainAmount} ${resourceName(getResource(barKey))}`);
       }
     }
     if (ef.rounds > 0) {
@@ -362,19 +369,4 @@ export function tickEffects(sheet, tickMode) {
   s.effects = next;
   s = syncOverheatFlags(s);
   return { sheet: s, log };
-}
-
-export function tipText(key) {
-  const tips = {
-    "crit-fail": "1 — Falha Crítica: consequência grave.",
-    "fail-light": "2 — Falha Leve: consequência narrativa.",
-    "crit-19": "19 — Dobra os dados de dano.",
-    "crit-20": "20 — Dobra dano + vantagem narrativa.",
-    "air-break": "Air Break: total múltiplo de 7 (também com crítico). Dano ×2,5 e recupera metade das barras atuais.",
-    overheat: "Overheat: recurso zerado fica inutilizável até recuperar ≥ metade do máximo ou Descanso Longo.",
-    ferimentos: "Ferimentos: golpe ≥25/50/75% do PV máx → Leve / Grave / Crítico.",
-    esquiva: "Esquiva (Reação): 1d20+DES vs ataque. Sucesso evita; falha = Dano Agravado.",
-    aguentar: "Aguentar: 1d20+FIS vs ataque (não gasta Reação). Sucesso = metade do dano; falha = Agravado.",
-  };
-  return tips[key] || "";
 }

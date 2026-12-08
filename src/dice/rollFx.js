@@ -1,10 +1,14 @@
 /** Efeitos dos extremos do d20: 1 e 20 piscam a tela, 2 e 19 piscam só em volta do dado. */
+import { system } from "../systems";
 import "./rollFx.css";
 
-/** "max" (20), "min" (1), "high" (19), "low" (2) ou "". */
+const GOOD = { 20: "max", 19: "high", 2: "low", 1: "min" };
+const UNDER = { 1: "max", 2: "high", 19: "low", 20: "min" }; // rolar abaixo: número baixo é bom
+
+/** Tom do d20: "max" (20), "high" (19), "low" (2), "min" (1) ou "". Em sistemas de rolar abaixo, ao contrário. */
 export function dieTone(die) {
   if (!die || die.dropped || die.sides !== 20) return "";
-  return { 20: "max", 19: "high", 2: "low", 1: "min" }[die.value] || "";
+  return (system.dice.rollUnder ? UNDER : GOOD)[die.value] || "";
 }
 
 function showOnce(className, style = {}) {

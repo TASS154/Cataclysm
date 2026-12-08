@@ -1,6 +1,7 @@
 import { normalizeAbilities, normalizeTraits } from "./sheetIO";
 import {
   EMPTY_STATS,
+  FOCUS,
   RESOURCES,
   applyShortRestBars,
   clearOverheat,
@@ -19,6 +20,7 @@ export const emptySheet = {
   image: "",
   bars: { ...system.sheet.newSheet.bars },
   stats: { ...EMPTY_STATS },
+  skills: {},
   overheat: clearOverheat({}).overheat,
   characterInfo: {
     class: "",
@@ -47,7 +49,7 @@ export const emptySheet = {
     weapons: [],
     carried: [],
   },
-  coins: { gold: 0, silver: 0 },
+  coins: Object.fromEntries(system.sheet.coins.map((c) => [c.key, 0])),
   traits: [],
   effects: [],
   notes: "",
@@ -100,7 +102,8 @@ export function buildUpdatedSheet(found) {
     stats: migratedStats,
     overheat: normalizeOverheat(found),
     characterInfo: found.characterInfo || emptySheet.characterInfo,
-    coins: found.coins || { gold: 0, silver: 0 },
+    coins: found.coins || emptySheet.coins,
+    skills: found.skills || {},
     // As primeiras fichas guardavam cada item como texto simples.
     inventory: (found.inventory || []).map((item) =>
       typeof item === "string" ? { name: item, quantity: 1, description: "", tags: [] } : item
@@ -135,7 +138,7 @@ export function buildUpdatedSheet(found) {
   };
 }
 
-export const MAX_INSPIRATION = 3;
+export const MAX_INSPIRATION = FOCUS.max;
 
 /**
  * Inspiração e Certeza da ficha. As fichas antigas guardam só uma das duas
@@ -147,6 +150,11 @@ export function getFocus(sheet) {
     ? { certainty: points, inspiration: Number(sheet.inspirationPoints) || 0 }
     : { certainty: 0, inspiration: sheet?.focusType === "certainty" ? Number(sheet.inspirationPoints) || 0 : points };
 }
+
+export const focusActiveText = (kind) =>
+  kind === "certainty"
+    ? `${FOCUS.certainty}: o próximo teste dará ${FOCUS.certaintyValue}.`
+    : `${FOCUS.inspiration}: o próximo teste terá vantagem.`;
 
 export function withFocus(sheet, { certainty, inspiration }) {
   return certainty > 0
@@ -182,6 +190,7 @@ export function applyLongRest(sheet) {
     return clearOverheat(s);
   }
 
+  if (!FOCUS.inspiration) return s;
   const focus = getFocus(s);
   return withFocus(s, { ...focus, inspiration: Math.min(MAX_INSPIRATION, focus.inspiration + 1) });
 }

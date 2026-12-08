@@ -80,3 +80,6 @@
 }
 @keyframes land { from { transform: scale(1.35) rotate(-14deg); } }
 @keyframes total-in { from { transform: scale(0.6); opacity: 0; } }
+.dice-verdict { margin: 0; font-weight: 700; }
+.dice-verdict.is-pass, .feed-verdict.is-pass { color: var(--accent-emerald); }
+.dice-verdict.is-fail, .feed-verdict.is-fail { color: #f87171; }

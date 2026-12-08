@@ -71,3 +71,14 @@ export const loreSections = [
     ],
   },
 ];
+
+/** Para usar em lore.highlightPatterns, se a lore for ligada ao pacote. */
+export const loreHighlightPatterns = [
+  { pattern: "Genesis|Excidium|Anima|Voidis|Chronos|Mnemos|Morthos", type: "term" },
+  { pattern: "Ignis|Cryon|Lumen|Dilua", type: "term" },
+  { pattern: "Shoven|Canvas|Conselho", type: "term" },
+  { pattern: "Maku|Káká|Bull|King|Kael|Dexter", type: "term" },
+  { pattern: "Era Zero|Era Um|Mundo Original", type: "rule" },
+  { pattern: "Grande Recomeço|Missão da Fenda|Ponte", type: "rule" },
+  { pattern: "Traição|Expurgo", type: "important" },
+];

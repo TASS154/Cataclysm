@@ -49,6 +49,7 @@ export const SHEET_GROUPS = {
     fields: [
       "bars",
       "stats",
+      "skills",
       "overheat",
       "abilities",
       "inventory",
@@ -239,6 +240,12 @@ export function buildExportPayload(sheet, selectedGroups) {
       if (source[f] !== undefined) character[f] = source[f];
     });
   });
+  // Ajustes dos valores calculados (ver src/systems/custom.js).
+  if (groups.includes("mecanica")) {
+    Object.keys(source)
+      .filter((f) => f.startsWith("ajuste_"))
+      .forEach((f) => (character[f] = source[f]));
+  }
 
   // Garante arrays canônicos mesmo se o grupo foi selecionado e a ficha tinha undefined
   if (groups.includes("mecanica") && character.abilities === undefined) {
@@ -252,6 +259,7 @@ export function buildExportPayload(sheet, selectedGroups) {
     _meta: {
       app: "cataclysm",
       type: "character",
+      systemId: sheet.systemId || "cataclysm",
       version: EXPORT_FORMAT_VERSION,
       exportedAt: new Date().toISOString(),
       groups,

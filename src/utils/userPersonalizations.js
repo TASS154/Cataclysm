@@ -3,6 +3,8 @@
  * Não expor para contas genéricas.
  */
 
+import { getResource } from "./rampageRules";
+
 const KAKA_USERNAMES = new Set(["ocmiguel"]);
 const KAKA_NAME_RE = /^k[aá]k[aá]$/i;
 
@@ -10,7 +12,7 @@ const MAKU_USERNAMES = new Set(["Mamaku"]);
 
 /** Contador de raios (Kaká / ocmiguel). */
 export function canUseKakaRays(username, sheet) {
-  if (!username || !KAKA_USERNAMES.has(username)) return false;
+  if (!username || !KAKA_USERNAMES.has(username) || !getResource("pe")) return false;
   const name = String(sheet?.name || "").trim();
   return KAKA_NAME_RE.test(name);
 }

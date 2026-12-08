@@ -28,6 +28,7 @@ export default function Tabs({ tabs, activeTab, onTabChange }) {
             key={tab.id}
             type="button"
             role="tab"
+            data-tour={`tab-${tab.id}`}
             aria-selected={activeTab === tab.id}
             className={`tab-button ${activeTab === tab.id ? "active" : ""}`}
             onClick={() => onTabChange(tab.id)}

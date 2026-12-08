@@ -1,7 +1,9 @@
 import {
+  REGEN_RESOURCES,
   applyTurnRegen,
   tickEffects,
   normalizeEffect,
+  resourceName,
 } from "./rampageRules";
 import { advanceTurn, getCurrentParticipant, normalizeRoundTracker } from "./roundTracker";
 import { fetchCharacterSheet, writeCharacterSheet } from "../services/characterPatchService";
@@ -55,9 +57,9 @@ async function tickNpc(session, tokens, target, mode) {
 async function applyTickModes(sheet, modes, withRegen) {
   let s = sheet;
   const logs = [];
-  if (withRegen) {
+  if (withRegen && REGEN_RESOURCES.length) {
     s = applyTurnRegen(s);
-    logs.push("Regen PE/Éter");
+    logs.push(`Regen ${REGEN_RESOURCES.map(resourceName).join("/")}`);
   }
   for (const mode of modes) {
     const result = tickEffects(s, mode);

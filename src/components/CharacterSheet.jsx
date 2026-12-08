@@ -9,7 +9,10 @@ import { blobToCompressedDataUrl } from "../utils/imageCompress";
 import {
   ABILITY_TYPES,
   DICE_EXAMPLE,
+  FOCUS,
   LEVEL_UP,
+  SKILLS,
+  TEST,
   STAT_LABELS,
   ALL_STATS,
   CORE_STATS,
@@ -57,7 +60,7 @@ const TAB_CONFIG = [
 const SHEET_NOTES_HINT_KEY = "cataclysm-sheet-notes-hint";
 
 /** Campos de magia, quando algum tipo de habilidade do sistema os usa. */
-const MAGIC_FIELDS = ABILITY_TYPES.find((t) => t.fields)?.fields || [];
+const MAGIC_FIELDS = ABILITY_TYPES.flatMap((t) => t.fields || []).filter((f, i, all) => all.findIndex((x) => x.value === f.value) === i);
 
 export default function CharacterSheet({
   sheet,
@@ -238,20 +241,13 @@ export default function CharacterSheet({
     saveFavorites(newFavorites);
   };
 
-  const getMagicCostReduction = (level) => {
-    if (level >= 17) return 0.5;
-    if (level >= 13) return 0.4;
-    return 0.3;
-  };
-
   const getEffectiveCost = (ability) => {
     const baseCost = typeof ability.cost === "number" ? ability.cost : Number(ability.cost) || 0;
     if (!abilityType(ability.type).fields || !ability.field) return baseCost;
     const dominant = (sheet.characterInfo || {}).dominantField || "";
     if (ability.field !== dominant) return baseCost;
-    const level = Number(sheet.level) || 1;
-    const reduction = getMagicCostReduction(level);
-    return Math.max(0, Math.floor(baseCost * (1 - reduction)));
+    const discount = system.sheet.fieldDiscount(Number(sheet.level) || 1);
+    return Math.max(0, Math.floor(baseCost * (1 - discount / 100)));
   };
 
   const getAbilityDice = (ability) => findDice(ability.damage, statResolver(effectiveStats));
@@ -549,17 +545,7 @@ export default function CharacterSheet({
   const favoriteAbilitiesList = filteredAbilities.filter(a => favoriteAbilities.includes(a.id));
   const otherAbilities = filteredAbilities.filter(a => !favoriteAbilities.includes(a.id));
 
-  const characterInfo = sheet.characterInfo || {
-    class: "",
-    race: "",
-    background: "",
-    alignment: "",
-    age: "",
-    height: "",
-    weight: "",
-    dominantField: "",
-    initialStat: "",
-  };
+  const characterInfo = sheet.characterInfo || {};
 
   const focus = getFocus(sheet);
 
@@ -571,41 +557,45 @@ export default function CharacterSheet({
         <div className="tab-content">
           <div className="panel">
             <h3>Informações do Personagem</h3>
-            <div className="form-group" style={{ marginBottom: "12px" }}>
-              <div className="focus-row">
-                <span>
-                  Inspiração <strong>{focus.inspiration} / 3</strong>
-                </span>
-                <button
-                  type="button"
-                  className="btn-primary small"
-                  onClick={() => onActivateFocus("inspiration")}
-                  disabled={focus.inspiration <= 0}
-                >
-                  Usar
-                </button>
-                <small className="muted">Vantagem no próximo d20.</small>
-              </div>
-              <div className="focus-row">
-                <span>
-                  Certeza <strong>{focus.certainty} / 1</strong>
-                </span>
-                <button
-                  type="button"
-                  className="btn-primary small"
-                  onClick={() => onActivateFocus("certainty")}
-                  disabled={focus.certainty <= 0}
-                >
-                  Usar
-                </button>
-                {focus.inspiration >= 3 && focus.certainty === 0 && (
-                  <button type="button" className="btn-outline small" onClick={onConvertFocus}>
-                    Trocar 3 Inspirações por 1 Certeza
+            {FOCUS.inspiration && (
+              <div className="form-group" style={{ marginBottom: "12px" }}>
+                <div className="focus-row">
+                  <span>
+                    {FOCUS.inspiration} <strong>{focus.inspiration} / {FOCUS.max}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-primary small"
+                    onClick={() => onActivateFocus("inspiration")}
+                    disabled={focus.inspiration <= 0}
+                  >
+                    Usar
                   </button>
+                  <small className="muted">Vantagem no próximo teste.</small>
+                </div>
+                {FOCUS.certainty && (
+                  <div className="focus-row">
+                    <span>
+                      {FOCUS.certainty} <strong>{focus.certainty} / 1</strong>
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-primary small"
+                      onClick={() => onActivateFocus("certainty")}
+                      disabled={focus.certainty <= 0}
+                    >
+                      Usar
+                    </button>
+                    {focus.inspiration >= FOCUS.max && focus.certainty === 0 && (
+                      <button type="button" className="btn-outline small" onClick={onConvertFocus}>
+                        Trocar {FOCUS.max} de {FOCUS.inspiration} por 1 de {FOCUS.certainty}
+                      </button>
+                    )}
+                    <small className="muted">{FOCUS.certaintyValue} automático no próximo teste.</small>
+                  </div>
                 )}
-                <small className="muted">19 automático no próximo d20.</small>
               </div>
-            </div>
+            )}
             <div className="character-info-form">
               <div className="form-group">
                 <label>URL da imagem</label>
@@ -622,56 +612,24 @@ export default function CharacterSheet({
                   placeholder="https://... ou data URL"
                 />
               </div>
-              <div className="form-group">
-                <label>Classe</label>
-                <input
-                  type="text"
-                  value={characterInfo.class || ""}
-                  onChange={(e) => {
-                    const s = JSON.parse(JSON.stringify(sheet));
-                    if (!s.characterInfo) s.characterInfo = {};
-                    s.characterInfo.class = e.target.value;
-                    onUpdateSheet(s);
-                  }}
-                  onBlur={onSave}
-                  className="input-login"
-                  placeholder="Ex: Guerreiro, Mago..."
-                />
-              </div>
-              <div className="form-group">
-                <label>Raça/Origem</label>
-                <input
-                  type="text"
-                  value={characterInfo.race || ""}
-                  onChange={(e) => {
-                    const s = JSON.parse(JSON.stringify(sheet));
-                    if (!s.characterInfo) s.characterInfo = {};
-                    s.characterInfo.race = e.target.value;
-                    onUpdateSheet(s);
-                  }}
-                  onBlur={onSave}
-                  className="input-login"
-                  placeholder="Ex: Humano, Elfo..."
-                />
-              </div>
-              <div className="form-group">
-                <label>Background</label>
-                <input
-                  type="text"
-                  value={characterInfo.background || ""}
-                  onChange={(e) => {
-                    const s = JSON.parse(JSON.stringify(sheet));
-                    if (!s.characterInfo) s.characterInfo = {};
-                    s.characterInfo.background = e.target.value;
-                    onUpdateSheet(s);
-                  }}
-                  onBlur={onSave}
-                  className="input-login"
-                  placeholder="Ex: Soldado, Erudito..."
-                />
+              <div className="info-fields">
+                {system.sheet.infoFields.map((f) => (
+                  <div key={f.key} className="form-group">
+                    <label htmlFor={`info-${f.key}`}>{f.label}</label>
+                    <input
+                      id={`info-${f.key}`}
+                      type="text"
+                      value={characterInfo[f.key] || ""}
+                      onChange={(e) => onUpdateSheet({ ...sheet, characterInfo: { ...sheet.characterInfo, [f.key]: e.target.value } })}
+                      onBlur={onSave}
+                      className="input-login"
+                      placeholder={f.placeholder}
+                    />
+                  </div>
+                ))}
               </div>
               {MAGIC_FIELDS.length > 0 && <div className="form-group">
-                <label>Campo que domina (magia)</label>
+                <label>Campo que domina</label>
                 <select
                   value={characterInfo.dominantField || ""}
                   onChange={(e) => {
@@ -688,7 +646,7 @@ export default function CharacterSheet({
                     <option key={f.value} value={f.value}>{f.label}</option>
                   ))}
                 </select>
-                <div className="muted small" style={{ marginTop: "4px" }}>Magias do mesmo campo custam 30% menos (40% ao nível 13, 50% ao nível 17).</div>
+                <div className="muted small" style={{ marginTop: "4px" }}>{system.sheet.fieldDiscountNote || `Habilidades desse campo custam ${system.sheet.fieldDiscount(Number(sheet.level) || 1)}% menos.`}</div>
               </div>}
               {LEVEL_UP.auto > 0 && <div className="form-group">
                 <label>Atributo inicial</label>
@@ -710,8 +668,8 @@ export default function CharacterSheet({
                 </select>
                 <div className="muted small" style={{ marginTop: "4px" }}>
                   No level-up, recebe +1 automático neste atributo{LEVEL_UP.points > 0 ? ` (além de ${LEVEL_UP.points} ponto(s) livres)` : ""}.
-                  {Number(sheet.level) >= 10 && !(characterInfo.initialStat)
-                    ? " Fichas em campanha (nível 10+) podem definir isso no ritual."
+                  {LEVEL_UP.initialOptionalFrom && Number(sheet.level) >= LEVEL_UP.initialOptionalFrom && !characterInfo.initialStat
+                    ? ` Fichas de nível ${LEVEL_UP.initialOptionalFrom} ou mais podem escolher na hora de subir.`
                     : ""}
                 </div>
               </div>}
@@ -737,7 +695,7 @@ export default function CharacterSheet({
                           </strong>
                           <span className="muted">
                             {" "}
-                            · PV +{entry.gain}
+                            · {resourceName(getResource("hp"))} +{entry.gain}
                             {rollsStr ? ` (${rollsStr})` : ""}
                             {deltaStr ? ` · ${deltaStr}` : ""}
                           </span>
@@ -752,76 +710,10 @@ export default function CharacterSheet({
                   style={{ marginTop: 8 }}
                   disabled={!(sheet.levelUpHistory || []).length}
                   onClick={() => onUndoLevelUp && onUndoLevelUp()}
-                  title="Desfaz o último level-up (pontos, PV e nível)"
+                  title="Desfaz o último level-up (pontos, vida e nível)"
                 >
                   Desfazer último level-up
                 </button>
-              </div>
-              <div className="form-group">
-                <label>Alinhamento</label>
-                <input
-                  type="text"
-                  value={characterInfo.alignment || ""}
-                  onChange={(e) => {
-                    const s = JSON.parse(JSON.stringify(sheet));
-                    if (!s.characterInfo) s.characterInfo = {};
-                    s.characterInfo.alignment = e.target.value;
-                    onUpdateSheet(s);
-                  }}
-                  onBlur={onSave}
-                  className="input-login"
-                  placeholder="Ex: Leal e Bom, Caótico e Neutro..."
-                />
-              </div>
-              <div className="form-row">
-                <div className="form-group">
-                  <label>Idade</label>
-                  <input
-                    type="text"
-                    value={characterInfo.age || ""}
-                    onChange={(e) => {
-                      const s = JSON.parse(JSON.stringify(sheet));
-                      if (!s.characterInfo) s.characterInfo = {};
-                      s.characterInfo.age = e.target.value;
-                      onUpdateSheet(s);
-                    }}
-                    onBlur={onSave}
-                    className="input-login"
-                    placeholder="Ex: 25 anos"
-                  />
-                </div>
-                <div className="form-group">
-                  <label>Altura</label>
-                  <input
-                    type="text"
-                    value={characterInfo.height || ""}
-                    onChange={(e) => {
-                      const s = JSON.parse(JSON.stringify(sheet));
-                      if (!s.characterInfo) s.characterInfo = {};
-                      s.characterInfo.height = e.target.value;
-                      onUpdateSheet(s);
-                    }}
-                    onBlur={onSave}
-                    className="input-login"
-                    placeholder="Ex: 1,80m"
-                  />
-                </div>
-                <div className="form-group">
-                  <label>Peso</label>
-                  <input
-                    type="text"
-                    value={characterInfo.weight || ""}
-                    onChange={(e) => {
-                      const s = JSON.parse(JSON.stringify(sheet));
-                      if (!s.characterInfo) s.characterInfo = {};
-                      s.characterInfo.weight = e.target.value;
-                      onUpdateSheet(s);
-                    }}
-                    onBlur={onSave}
-                    className="input-login"
-                    placeholder="Ex: 75kg"
-                  />
-                </div>
               </div>
             </div>
           </div>
@@ -994,7 +886,7 @@ export default function CharacterSheet({
                       <button
                         type="button"
                         className="stat-key stat-roll"
-                        title={`Rolar 1d20 + ${STAT_LABELS[k] || k}`}
+                        title={`Rolar ${TEST.dice} ${TEST.under ? "≤" : "+"} ${STAT_LABELS[k] || k}`}
                         aria-label={`Rolar teste de ${STAT_LABELS[k] || k}`}
                         onClick={() => roll.rollAttribute(k)}
                       >
@@ -1077,6 +969,38 @@ export default function CharacterSheet({
                   </>
                 );
               })()}
+
+              {SKILLS.length > 0 && (
+                <>
+                  <h3 className="mt">Perícias</h3>
+                  <ul className="skill-list">
+                    {SKILLS.map((s) => {
+                      const bonus = Number(sheet.skills?.[s.key]) || 0;
+                      const total = bonus + (s.attribute ? rollModifier(effectiveStats[s.attribute]) : 0);
+                      return (
+                        <li key={s.key}>
+                          <button type="button" className="stat-roll" aria-label={`Rolar ${s.label}`} onClick={() => roll.rollSkill(s.key)}>
+                            🎲{" "}{s.label}
+                            {s.attribute && <small>{STAT_LABELS[s.attribute]}</small>}
+                          </button>
+                          <input
+                            type="number"
+                            className="input-number"
+                            aria-label={`Valor de ${s.label}`}
+                            value={sheet.skills?.[s.key] ?? ""}
+                            placeholder="0"
+                            onChange={(e) => onUpdateSheet({ ...sheet, skills: { ...sheet.skills, [s.key]: e.target.value === "" ? 0 : Number(e.target.value) } })}
+                            onBlur={onSave}
+                          />
+                          {s.attribute && (
+                            <strong title={TEST.under ? "Alvo" : "Total somado"}>{TEST.under ? total : `${total >= 0 ? "+" : "−"}${Math.abs(total)}`}</strong>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              )}
 
               <h3 className="mt">Modos</h3>
               <p className="muted small" style={{ marginBottom: "8px" }}>Ative modos para aplicar bônus/penalidade aos atributos (só exibição e rolos).</p>
@@ -1356,7 +1280,7 @@ export default function CharacterSheet({
           <Inventory
             inventory={sheet.inventory || []}
             equipment={sheet.equipment || undefined}
-            coins={sheet.coins || { gold: 0, silver: 0 }}
+            coins={sheet.coins || {}}
             onUpdateInventory={(inv) => onUpdateSheet({ ...sheet, inventory: inv })}
             onUpdateEquipment={(equipment) => onUpdateSheet({ ...sheet, equipment })}
             onUpdateCoins={(coins) => onUpdateSheet({ ...sheet, coins })}

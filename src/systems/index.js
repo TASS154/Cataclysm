@@ -10,6 +10,7 @@
 import cataclysm from "./cataclysm";
 import exemplo from "./exemplo";
 import { buildPack } from "./custom";
+import { DEFAULT_COINS, DEFAULT_EQUIPMENT_SLOTS, DEFAULT_FOCUS, DEFAULT_INFO_FIELDS } from "./defaults";
 
 export const PACKS = { [cataclysm.id]: cataclysm, [exemplo.id]: exemplo };
 export const DEFAULT_SYSTEM = "cataclysm";
@@ -58,8 +59,14 @@ export function normalizeSheetDef(def = {}) {
     migrateLegacyStats: () => null,
     derived: [],
     rollValue: null,
+    skills: [],
+    infoFields: DEFAULT_INFO_FIELDS,
+    coins: DEFAULT_COINS,
+    equipmentSlots: DEFAULT_EQUIPMENT_SLOTS,
+    fieldDiscount: () => 0,
     abilityTypes: [{ value: "habilidade", label: "Habilidades", resource: null }],
     ...def,
+    focus: { ...DEFAULT_FOCUS, ...def.focus },
     levelUp: { points: 3, auto: 1, die: 12, hpAttribute: null, ...def.levelUp },
     attributes,
     resources,
@@ -74,7 +81,7 @@ function normalize(pack) {
     lore: { title: "Lore", subtitle: "", ...EMPTY, ...pack.lore },
     rules: { title: "Regras", subtitle: "", ...EMPTY, ...pack.rules },
     sheet: normalizeSheetDef(pack.sheet),
-    dice: { initiative: "1d20", criticals: {}, isAirBreak: () => false, ...pack.dice },
+    dice: { initiative: "1d20", test: "1d20", rollUnder: false, criticals: {}, special: null, ...pack.dice },
     theme: pack.theme || {},
   };
 }
@@ -104,7 +111,7 @@ export function applySystemTheme(root = document.documentElement) {
 }
 
 export function listSystems() {
-  return Object.values(PACKS).map(({ id, name, description }) => ({ id, name, description }));
+  return Object.values(PACKS).map(({ id, name, description, data }) => ({ id, name, description, data }));
 }
 
 /** Use `switchSystem` (systemService), que também busca os sistemas criados pela tela. */
@@ -116,4 +123,6 @@ export function activateSystem(id) {
 
 /** Sistema a que uma ficha pertence. As fichas anteriores a este campo são todas do sistema padrão. */
 export const sheetSystemId = (sheet) => sheet?.systemId || DEFAULT_SYSTEM;
+/** Uma ficha só entra em sessões do sistema em que foi feita. Sessões antigas também não anotavam o sistema. */
+export const fitsSession = (sheet, session) => sheetSystemId(sheet) === sheetSystemId(session);
 export const isFromActiveSystem = (sheet) => sheetSystemId(sheet) === system.id;
