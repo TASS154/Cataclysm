@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { MAX_DICE, attributeResolver, dieSides, parseFormula, rollDie, rollFormula } from "../utils/dice";
+import { MAX_DICE, attributeResolver, dieSides, parseFormula, rollDie } from "../utils/dice";
+import { DICE_MODES, getDiceMode, preloadDice, rollDice, setDiceMode } from "../dice/rollDice";
 import { getRollHistory, saveRollToHistory } from "../services/rollHistoryService";
 import { saveSessionRoll } from "../services/sessionRollService";
 import { updateSession } from "../services/sessionService";
@@ -9,21 +10,21 @@ import { system } from "../systems";
 import "./DiceRoller.css";
 
 const TUMBLE_MS = 520;
+const CERTAINTY_VALUE = 19;
 const MODES = [
   { id: "normal", label: "Normal" },
   { id: "advantage", label: "Vantagem" },
   { id: "disadvantage", label: "Desvantagem" },
 ];
 const signed = (n) => (n >= 0 ? `+ ${n}` : `− ${Math.abs(n)}`);
-const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Um dado que "gira" por números antes de parar no resultado. */
-function Die({ die, delay }) {
-  const [shown, setShown] = useState(() => (reducedMotion() ? die.value : rollDie(die.sides)));
-  const [settled, setSettled] = useState(reducedMotion);
+function Die({ die, delay, animate }) {
+  const [shown, setShown] = useState(() => (animate ? rollDie(die.sides) : die.value));
+  const [settled, setSettled] = useState(!animate);
 
   useEffect(() => {
-    if (reducedMotion()) return;
+    if (!animate) return;
     const spin = setInterval(() => setShown(rollDie(die.sides)), 55);
     const stop = setTimeout(() => {
       clearInterval(spin);
@@ -34,7 +35,7 @@ function Die({ die, delay }) {
       clearInterval(spin);
       clearTimeout(stop);
     };
-  }, [die, delay]);
+  }, [die, delay, animate]);
 
   const extreme = die.sides === 20 && settled && !die.dropped && (die.value === 20 ? "max" : die.value === 1 ? "min" : "");
   return (
@@ -72,6 +73,27 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
   const [history, setHistory] = useState([]);
   const [historyFilter, setHistoryFilter] = useState("");
   const settleTimer = useRef(null);
+  const [diceMode, setDiceModeState] = useState(getDiceMode);
+  const [rolling, setRolling] = useState(false);
+  const rollingRef = useRef(false);
+
+  useEffect(preloadDice, []);
+
+  /** Rola e espera os dados pararem. Devolve null se já houver dados na mesa. */
+  const throwFormula = async (text, options) => {
+    if (rollingRef.current) return null;
+    const check = parseFormula(text, resolve);
+    if (check.error) return check;
+    rollingRef.current = true;
+    setRolling(true);
+    try {
+      return await rollDice(text, resolve, options);
+    } finally {
+      rollingRef.current = false;
+      setRolling(false);
+      setDiceModeState(getDiceMode()); // pode ter mudado se o aparelho não suportar 3D
+    }
+  };
 
   useEffect(() => {
     if (username && tab === "history") return getRollHistory(username, setHistory, 30);
@@ -102,9 +124,9 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
   /** Mostra, publica na mesa e guarda no histórico. */
   const present = (roll, { label, attributeKey = "puro", kind = "roll" } = {}) => {
     setResult({ ...roll, label, id: Date.now() + Math.random() });
-    setSettled(false);
+    setSettled(roll.animation !== "light");
     clearTimeout(settleTimer.current);
-    const wait = reducedMotion() ? 0 : TUMBLE_MS + Math.min(roll.dice.length, 8) * 45;
+    const wait = roll.animation !== "light" ? 0 : TUMBLE_MS + Math.min(roll.dice.length, 8) * 45;
     settleTimer.current = setTimeout(() => setSettled(true), wait);
 
     const payload = {
@@ -130,54 +152,59 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
     notifyAirBreak(roll);
   };
 
-  const rollSelected = () => {
+  const rollSelected = async () => {
     if (power && !isSingleD20) {
       notifyError("Inspiração e Certeza valem para um único d20.");
       return;
     }
-    const attributeKey = attribute;
+    const certain = power === "certainty";
+    const picked = certain ? "normal" : power === "inspiration" ? "advantage" : isSingleD20 ? mode : "normal";
+    const dice =
+      picked === "advantage"
+        ? "2d20kh1"
+        : picked === "disadvantage"
+          ? "2d20kl1"
+          : `${Math.max(1, Math.min(MAX_DICE, Math.floor(Number(count)) || 1))}${type}`;
+    const name =
+      certain || power === "inspiration"
+        ? certain
+          ? "Certeza"
+          : "Inspiração"
+        : picked === "normal"
+          ? dice
+          : MODES.find((m) => m.id === picked).label;
     const attrText = attribute === "puro" ? "" : ` + ${STAT_LABELS[attribute] || attribute}`;
-    if (power === "certainty") {
-      present(
-        { dice: [{ sides: 20, value: 19, dropped: false }], natural: 19, modifier, total: 19 + modifier },
-        { label: `Certeza${attrText}`, attributeKey }
-      );
-    } else {
-      const picked = power === "inspiration" ? "advantage" : isSingleD20 ? mode : "normal";
-      const dice =
-        picked === "advantage"
-          ? "2d20kh1"
-          : picked === "disadvantage"
-            ? "2d20kl1"
-            : `${Math.max(1, Math.min(MAX_DICE, Math.floor(Number(count)) || 1))}${type}`;
-      const roll = rollFormula(`${dice}${modifier < 0 ? "-" : "+"}${Math.abs(modifier)}`);
-      if (roll.error) {
-        notifyError(roll.error);
-        return;
-      }
-      const name =
-        power === "inspiration" ? "Inspiração" : picked === "normal" ? dice : MODES.find((m) => m.id === picked).label;
-      present(roll, { label: name + attrText, attributeKey });
+    const roll = await throwFormula(
+      `${dice}${modifier < 0 ? "-" : "+"}${Math.abs(modifier)}`,
+      certain ? { forced: CERTAINTY_VALUE } : undefined
+    );
+    if (!roll) return;
+    if (roll.error) {
+      notifyError(roll.error);
+      return;
     }
+    present(roll, { label: name + attrText, attributeKey: attribute });
     if (power && onCommitSheet) onCommitSheet((s) => ({ ...s, pendingRollPower: null }));
   };
 
-  const rollText = (text, label = text) => {
-    const roll = rollFormula(text, resolve);
+  const rollText = async (text, label = text) => {
+    const roll = await throwFormula(text);
+    if (!roll) return "";
     if (roll.error) return roll.error;
     present(roll, { label });
     return "";
   };
 
-  const rollShortcut = (sc) => {
+  const rollShortcut = async (sc) => {
     // Atalhos antigos guardam o atributo à parte da fórmula.
     const attr = sc.modifierAttr && sc.modifierAttr !== "puro" ? `+${sc.modifierAttr}` : "";
-    const error = rollText(`${sc.diceString || "1d20"}${attr}`, sc.label);
+    const error = await rollText(`${sc.diceString || "1d20"}${attr}`, sc.label);
     if (error) notifyError(`${sc.label}: ${error}`);
   };
 
-  const rollInitiative = () => {
-    const roll = rollFormula(system.dice.initiative, resolve);
+  const rollInitiative = async () => {
+    const roll = await throwFormula(system.dice.initiative);
+    if (!roll) return;
     if (roll.error) notifyError(roll.error);
     else present(roll, { label: "Iniciativa", kind: "initiative" });
   };
@@ -232,12 +259,14 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
       {tab === "roll" && (
         <>
           <div className={`dice-stage ${tone ? `dice-stage--${tone}` : ""}`} aria-live="polite">
-            {result ? (
+            {rolling ? (
+              <span className="dice-stage-empty">Rolando…</span>
+            ) : result ? (
               <>
                 <span className="dice-stage-label">{result.label}</span>
                 <div className="dice-stage-dice" key={result.id}>
                   {result.dice.slice(0, 24).map((d, i) => (
-                    <Die key={i} die={d} delay={Math.min(i, 8) * 45} />
+                    <Die key={i} die={d} delay={Math.min(i, 8) * 45} animate={result.animation === "light"} />
                   ))}
                   {result.dice.length > 24 && <span className="muted">+{result.dice.length - 24} dados</span>}
                   {result.modifier !== 0 && <span className="dice-mod">{signed(result.modifier)}</span>}
@@ -314,7 +343,7 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
           )}
 
           <div className="dice-actions">
-            <button type="button" className="btn-primary dice-roll-btn" onClick={rollSelected}>
+            <button type="button" className="btn-primary dice-roll-btn" onClick={rollSelected} disabled={rolling}>
               {rollLabel}
             </button>
             <button type="button" className="btn-outline" onClick={rollInitiative} title={`Iniciativa: ${system.dice.initiative}`}>
@@ -333,7 +362,7 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
             className="dice-formula"
             onSubmit={(e) => {
               e.preventDefault();
-              setFormulaError(rollText(formula));
+              rollText(formula).then(setFormulaError);
             }}
           >
             <label htmlFor="dice-formula">Fórmula livre</label>
@@ -354,6 +383,25 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
             </div>
             {formulaError && <p className="error-message">{formulaError}</p>}
           </form>
+
+          <div className="dice-mode">
+            <span id="dice-mode-label">Animação dos dados</span>
+            <div className="segmented" role="group" aria-labelledby="dice-mode-label">
+              {DICE_MODES.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  aria-pressed={diceMode === m.id}
+                  onClick={() => {
+                    setDiceMode(m.id);
+                    setDiceModeState(m.id);
+                  }}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           {onCommitSheet && (
             <section className="dice-shortcuts">

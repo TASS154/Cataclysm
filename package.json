@@ -15,6 +15,7 @@
     "@3d-dice/dice-box-threejs": "^0.0.12",
     "@react-three/drei": "^10.7.7",
     "@react-three/fiber": "^9.5.0",
+    "cannon-es": "^0.20.0",
     "firebase": "^12.4.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",

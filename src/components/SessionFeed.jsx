@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { saveSessionRoll } from "../services/sessionRollService";
-import { attributeResolver, rollFormula } from "../utils/dice";
+import { rollDice } from "../dice/rollDice";
+import { attributeResolver } from "../utils/dice";
 import { STAT_LABELS } from "../utils/rampageRules";
 
 const time = (ms) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -31,13 +32,14 @@ export default function SessionFeed({ sessionId, feed, username, sheet, stats, i
   const [error, setError] = useState("");
   const listRef = useRef(null);
   const atEndRef = useRef(true);
+  const rollingRef = useRef(false);
 
   useEffect(() => {
     const el = listRef.current;
     if (el && visible && atEndRef.current) el.scrollTop = el.scrollHeight;
   }, [feed, visible]);
 
-  const send = (e) => {
+  const send = async (e) => {
     e.preventDefault();
     const message = text.trim().slice(0, 1000);
     if (!message) return;
@@ -49,7 +51,10 @@ export default function SessionFeed({ sessionId, feed, username, sheet, stats, i
     };
     const command = message.match(/^\/(?:r|rolar)\s+(.+)$/i);
     if (command) {
-      const roll = rollFormula(command[1], attributeResolver(stats, STAT_LABELS));
+      if (rollingRef.current) return;
+      rollingRef.current = true;
+      const roll = await rollDice(command[1], attributeResolver(stats, STAT_LABELS));
+      rollingRef.current = false;
       if (roll.error) {
         setError(roll.error);
         return;

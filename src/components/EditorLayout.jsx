@@ -7,6 +7,7 @@ import MapView from "./MapView";
 import SessionFeed from "./SessionFeed";
 import VitalsStrip, { VitalBar } from "./VitalsStrip";
 import { useSessionFeed } from "../hooks/useSessionFeed";
+import { useSessionPresence } from "../hooks/useSessionPresence";
 import { createSession } from "../services/sessionService";
 import { isMestreAccount } from "../utils/mestreAccount";
 import { RESOURCES, resourceMax } from "../utils/rampageRules";
@@ -171,6 +172,7 @@ export default function EditorLayout({
   onDelete,
   onRequestRest,
   onActivateFocus,
+  onConvertFocus,
   onRequestLevelUp,
   onUndoLevelUp,
   onCopySheet,
@@ -180,7 +182,8 @@ export default function EditorLayout({
   const navigate = useNavigate();
   const { sheet, setSheet, commitSheet, saveSheet, characters, loading } = store;
   const effectiveStats = useMemo(() => getEffectiveStats(sheet), [sheet]);
-  const { isGM, feed } = useSessionFeed(sessionId, username);
+  const { session, isGM, feed } = useSessionFeed(sessionId, username);
+  useSessionPresence(sessionId, username, !!session);
   const [content, setContent] = useState(sessionId ? "map" : "sheet");
   const [side, setSide] = useState("dice"); // painel direito: "dice" | "feed"
   const [mobile, setMobile] = useState("main"); // no celular, um painel por vez: "menu" | "main" | "side"
@@ -276,7 +279,7 @@ export default function EditorLayout({
             </button>
           ) : (
             <button type="button" className="menu-item" onClick={() => navigate("/join")}>
-              Entrar numa sessão
+              Sessões abertas
             </button>
           )}
           {canGm && !sessionId && (
@@ -358,6 +361,7 @@ export default function EditorLayout({
               characterId={sheet.id}
               onRequestRest={onRequestRest}
               onActivateFocus={onActivateFocus}
+              onConvertFocus={onConvertFocus}
               onUndoLevelUp={onUndoLevelUp}
             />
           </div>

@@ -1,0 +1,11 @@
+.dice-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  width: 100vw;
+  height: 100dvh;
+  pointer-events: none;
+  visibility: hidden;
+}
+.dice-canvas.is-on { visibility: visible; }
+.dice-canvas.is-fading { opacity: 0; transition: opacity 0.35s ease; }

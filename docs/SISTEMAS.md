@@ -33,7 +33,7 @@ src/systems/
 
 Para usar o seu próprio projeto do Firebase, copie `.env.example` para `.env` e preencha as chaves `VITE_FIREBASE_*`. Sem isso, o app usa o banco do Cataclysm.
 
-`npm test` confere as fórmulas de dados e a sincronização das fichas.
+`npm test` confere as fórmulas, os dados 3D, o descanso, a validade das sessões e a sincronização das fichas.
 
 ## Formato do pacote
 

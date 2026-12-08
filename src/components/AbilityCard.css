@@ -145,14 +145,17 @@
 }
 
 .ability-desc {
-  min-height: 110px;
-  resize: vertical;
+  width: 100%;
+  padding: 10px 12px;
+  background: transparent;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
 }
-
-.ability-modal textarea.input-login {
-  resize: vertical;
-  min-height: 140px;
-}
+.ability-desc:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
+.ability-bottom { flex-wrap: wrap; }
+.ability-mini { border-color: var(--border-color); }
+.ability-mini--wide { flex: 1 1 100%; }
 
 @keyframes expandDown {
   from {
@@ -161,7 +164,7 @@
   }
   to {
     opacity: 1;
-    max-height: 500px;
+    max-height: 1200px;
   }
 }
 
@@ -173,8 +176,9 @@
   justify-content: space-between;
 }
 
-.ability-modal {
-  max-width: 500px;
+.modal-content.ability-modal {
+  max-width: min(760px, 94vw);
+  max-height: 90vh;
   animation: modalFadeIn 0.3s ease;
 }
 

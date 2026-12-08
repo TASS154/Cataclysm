@@ -96,7 +96,7 @@ export default function CreateSessionWizard({ open, onClose, username, onCreated
               />
               <div className="muted small" style={{ marginTop: 4 }}>
                 Link ficará <code>/session/{customId.trim() ? customId.trim().toLowerCase().replace(/\s+/g, "-") : "…"}</code>
-                . Só letras, números, - e _. Sessões expiram em 24h.
+                . Só letras, números, - e _. A sessão se encerra após 6 horas sem ninguém.
               </div>
             </div>
             <p className="muted small">Configure o primeiro mapa. Você pode adicionar mais cenas no próximo passo.</p>

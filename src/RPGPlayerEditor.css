@@ -812,8 +812,6 @@ textarea.input-login {
   border-color: var(--accent-indigo);
   box-shadow: var(--focus-ring);
 }
-.inventory-list, .trait-list { margin-top: 10px; max-height: 150px; overflow: auto; display: flex; flex-direction: column; gap: 6px; padding: 0; list-style: none; }
-.inventory-item, .trait-item { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-radius: 8px; background: rgba(255,255,255,0.015); }
 .trait-item div { flex: 1; }
 
 /* Modal Styles */
@@ -933,19 +931,6 @@ textarea.input-login {
   box-shadow: var(--focus-ring);
 }
 
-.ability-desc {
-  width: 100%;
-  min-height: 56px;
-  margin-top: 8px;
-  padding: 8px 10px;
-  background: rgba(255,255,255,0.02);
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  color: var(--white);
-  outline: none;
-  resize: vertical;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
 
 .ability-desc:focus {
   border-color: var(--accent-indigo);

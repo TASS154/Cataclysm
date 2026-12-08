@@ -1,49 +1,32 @@
-.join-page {
-  min-height: 100vh;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 24px;
-}
-
+.join-page { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
 .join-panel {
-  background: var(--panel);
-  padding: 24px;
-  border-radius: 16px;
-  box-shadow: 0 8px 30px rgba(2, 6, 23, 0.6);
   width: 100%;
-  max-width: 400px;
+  max-width: 520px;
+  padding: 24px;
+  background: var(--panel);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
 }
-
-.join-panel h2 {
-  margin: 0 0 20px 0;
-  font-size: 1.25rem;
-  color: var(--text-primary);
-}
-
-.join-pick .muted {
-  margin-bottom: 12px;
-}
-
-.join-char-list {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 16px 0;
+.join-panel h2 { margin: 0; font-size: 1.25rem; }
+.join-panel .error-message { margin: 12px 0; }
+.join-list { list-style: none; margin: 12px 0 20px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.session-row {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  text-align: left;
+  background: var(--raised);
+  border-radius: var(--radius-md);
 }
-
-.join-char-list li {
-  margin: 0;
-}
-
-.btn-secondary {
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--text-primary);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-}
-
-.btn-secondary:hover {
-  background: rgba(255, 255, 255, 0.15);
-}
+.session-row:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 20%, var(--panel)); }
+.session-row span { min-width: 0; overflow-wrap: anywhere; }
+.session-row strong, .session-row small { display: block; }
+.session-row small { color: var(--text-secondary); font-weight: 400; }
+.session-row b { color: var(--accent); }
+.join-code { margin-bottom: 16px; padding-top: 16px; border-top: 1px solid var(--border-color); }
+.join-code label { display: block; margin-bottom: 6px; font-size: 14px; color: var(--text-secondary); }
+.join-code > div { display: flex; gap: 8px; }
+.join-code .input-new { min-width: 0; }

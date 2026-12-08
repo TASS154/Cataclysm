@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import AutoTextarea from "../ui/AutoTextarea";
 import "./Inventory.css";
 
 const DEFAULT_EQUIPMENT = {
@@ -290,12 +291,12 @@ export default function Inventory({
               value={normalizedEquipment.armorSet.name || ""}
               onChange={(e) => updateArmorSet({ name: e.target.value })}
             />
-            <textarea
+            <AutoTextarea
               className="input-new equipment-textarea"
               placeholder="Observações do set (bônus, penalidade, etc.)"
               value={normalizedEquipment.armorSet.notes || ""}
               onChange={(e) => updateArmorSet({ notes: e.target.value })}
-              rows={3}
+              rows={5}
             />
           </div>
         ) : (
@@ -303,8 +304,9 @@ export default function Inventory({
             {Object.entries(EQUIPMENT_SLOT_LABELS).map(([key, label]) => (
               <div key={key} className="form-group">
                 <label>{label}</label>
-                <input
+                <AutoTextarea
                   className="input-login"
+                  rows={2}
                   placeholder={`Peça de ${label.toLowerCase()}`}
                   value={normalizedEquipment.armorPieces[key] || ""}
                   onChange={(e) => updateArmorPiece(key, e.target.value)}
@@ -329,10 +331,10 @@ export default function Inventory({
                 value={w.name || ""}
                 onChange={(e) => updateEquipItem("weapons", w.id, { name: e.target.value })}
               />
-              <textarea
+              <AutoTextarea
                 className="input-login equipment-textarea"
                 placeholder="Detalhes da arma"
-                rows={2}
+                rows={4}
                 value={w.notes || ""}
                 onChange={(e) => updateEquipItem("weapons", w.id, { notes: e.target.value })}
               />
@@ -368,10 +370,10 @@ export default function Inventory({
                 value={c.name || ""}
                 onChange={(e) => updateEquipItem("carried", c.id, { name: e.target.value })}
               />
-              <textarea
+              <AutoTextarea
                 className="input-login equipment-textarea"
                 placeholder="Detalhes"
-                rows={2}
+                rows={4}
                 value={c.notes || ""}
                 onChange={(e) => updateEquipItem("carried", c.id, { notes: e.target.value })}
               />
@@ -450,11 +452,7 @@ export default function Inventory({
               type="text"
               value={editItem.name}
               onChange={(e) => setEditItem({ ...editItem, name: e.target.value })}
-              onKeyPress={(e) => {
-                if (e.key === "Enter" && editItem.name?.trim()) {
-                  handleAddItem();
-                }
-              }}
+              onKeyDown={(e) => e.key === "Enter" && handleAddItem()}
               placeholder="Nome do item"
               className="input-new"
             />
@@ -462,18 +460,21 @@ export default function Inventory({
               type="number"
               value={editItem.quantity}
               onChange={(e) => setEditItem({ ...editItem, quantity: Number(e.target.value) || 1 })}
-              placeholder="Qtd"
+              aria-label="Quantidade"
               className="input-number"
               min="1"
             />
-            <button 
-              className="btn-primary" 
-              onClick={handleAddItem}
-              disabled={!editItem.name?.trim()}
-            >
-              + Adicionar Item
-            </button>
           </div>
+          <AutoTextarea
+            className="input-new"
+            rows={4}
+            placeholder="Descrição (opcional)"
+            value={editItem.description}
+            onChange={(e) => setEditItem({ ...editItem, description: e.target.value })}
+          />
+          <button type="button" className="btn-primary" onClick={handleAddItem} disabled={!editItem.name?.trim()}>
+            + Adicionar Item
+          </button>
         </div>
       ) : (
         <div className="item-edit-form">
@@ -499,11 +500,11 @@ export default function Inventory({
           </div>
           <div className="form-group">
             <label>Descrição</label>
-            <textarea
+            <AutoTextarea
               value={editItem.description}
               onChange={(e) => setEditItem({ ...editItem, description: e.target.value })}
               className="input-login"
-              rows="3"
+              rows={6}
             />
           </div>
           <div className="form-group">

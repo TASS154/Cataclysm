@@ -57,6 +57,7 @@ export const SHEET_GROUPS = {
       "caArmorMod",
       "focusType",
       "focusPoints",
+      "inspirationPoints",
       "pendingRollPower",
       "effects",
       "rays",

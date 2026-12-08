@@ -9,7 +9,6 @@ import {
   updateDoc,
   deleteDoc,
   serverTimestamp,
-  Timestamp,
   writeBatch,
 } from "firebase/firestore";
 import { db } from "../config/firebase";
@@ -19,8 +18,10 @@ const TOKENS_SUBCOLLECTION = "tokens";
 const AREAS_SUBCOLLECTION = "areas";
 const ROLLS_SUBCOLLECTION = "rolls";
 
-/** Sessões expiram 24h após criação. */
-export const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+/** Uma sessão se encerra depois deste tempo sem ninguém dentro. */
+export const SESSION_IDLE_MS = 6 * 60 * 60 * 1000;
+/** De quanto em quanto tempo quem está na sessão avisa que continua lá. */
+export const PRESENCE_INTERVAL_MS = 20 * 60 * 1000;
 
 export function sanitizeSessionId(raw) {
   return String(raw || "")
@@ -42,15 +43,51 @@ function createdAtToMs(createdAt) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function isSessionExpired(session) {
+/** Última vez que havia alguém na sessão (ou a criação, se ninguém entrou). */
+export function sessionLastActive(session) {
+  const times = [session.createdAt, session.lastActiveAt].map(createdAtToMs).filter((t) => t != null);
+  return times.length ? Math.max(...times) : null;
+}
+
+export function isSessionExpired(session, now = Date.now()) {
   if (!session) return true;
-  if (session.expiresAt != null) {
-    const exp = createdAtToMs(session.expiresAt);
-    if (exp != null) return Date.now() >= exp;
-  }
-  const created = createdAtToMs(session.createdAt);
-  if (created == null) return false;
-  return Date.now() >= created + SESSION_TTL_MS;
+  const last = sessionLastActive(session);
+  return last != null && now - last >= SESSION_IDLE_MS;
+}
+
+/** Nomes de quem deu sinal há pouco. */
+export function onlineNames(session, now = Date.now()) {
+  return Object.values(session?.presence || {})
+    .filter((p) => p?.at && now - p.at < PRESENCE_INTERVAL_MS * 1.5)
+    .map((p) => p.name);
+}
+
+// Ponto, til e asterisco têm significado próprio nos caminhos de campo do Firestore.
+const presenceKey = (username) =>
+  encodeURIComponent(username).replace(/[.~*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+
+export function touchSession(sessionId, username) {
+  return updateDoc(doc(db, SESSIONS_COLLECTION, sessionId), {
+    lastActiveAt: serverTimestamp(),
+    [`presence.${presenceKey(username)}`]: { name: username, at: Date.now() },
+  });
+}
+
+export function leaveSession(sessionId, username) {
+  return updateDoc(doc(db, SESSIONS_COLLECTION, sessionId), {
+    lastActiveAt: serverTimestamp(),
+    [`presence.${presenceKey(username)}`]: { name: username, at: 0 },
+  });
+}
+
+/** Sessões em andamento, das usadas há menos tempo para as mais antigas. Encerra as vazias no caminho. */
+export async function listOpenSessions() {
+  const snap = await getDocs(collection(db, SESSIONS_COLLECTION));
+  const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  all.filter((s) => isSessionExpired(s)).forEach((s) => deleteSessionFully(s.id).catch(console.error));
+  return all
+    .filter((s) => !isSessionExpired(s))
+    .sort((a, b) => (sessionLastActive(b) || 0) - (sessionLastActive(a) || 0));
 }
 
 async function deleteSubcollection(sessionId, subName) {
@@ -142,7 +179,6 @@ export async function createSession(gmUsername, options = {}) {
         backgroundImageUrl: firstMap.backgroundImageUrl || "",
       }];
 
-  const now = Date.now();
   const payload = {
     gmUsername,
     name: name || "Sessão",
@@ -161,7 +197,7 @@ export async function createSession(gmUsername, options = {}) {
       activeSoundUrl: "",
     },
     createdAt: serverTimestamp(),
-    expiresAt: Timestamp.fromMillis(now + SESSION_TTL_MS),
+    lastActiveAt: serverTimestamp(),
   };
 
   const wantedId = sanitizeSessionId(customId);

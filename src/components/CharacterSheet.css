@@ -647,24 +647,13 @@
 .add-ability-form textarea {
   width: 100%;
   margin-bottom: 12px;
-  min-height: 80px;
-  resize: vertical;
 }
 
 .abilities-panel {
   min-height: 72vh;
 }
 
-.abilities-list {
-  max-height: 62vh;
-  overflow-y: auto;
-  padding-right: 4px;
-}
 
-.form-group textarea.input-login {
-  resize: vertical;
-  min-height: 90px;
-}
 
 .form-actions {
   display: flex;
@@ -783,3 +772,9 @@
     flex-direction: column;
   }
 }
+
+.trait-add > .input-new { width: 100%; }
+.trait-item { padding: 12px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); }
+.effect-add-form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.focus-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 4px 0; }
+.focus-row > span { min-width: 130px; }

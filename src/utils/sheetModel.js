@@ -59,6 +59,7 @@ export const emptySheet = {
   diceShortcuts: [],
   focusType: "inspiration", // "inspiration" | "certainty"
   focusPoints: 0,
+  inspirationPoints: 0, // inspirações guardadas enquanto há Certeza (ver getFocus)
   pendingRollPower: null, // null | "inspiration" | "certainty"
   levelUpHistory: [],
   createdAt: 0,
@@ -124,10 +125,30 @@ export function buildUpdatedSheet(found) {
     diceShortcuts: found.diceShortcuts || [],
     focusType: found.focusType === "certainty" ? "certainty" : "inspiration",
     focusPoints: Number(found.focusPoints) || 0,
+    inspirationPoints: Number(found.inspirationPoints) || 0,
     pendingRollPower: found.pendingRollPower || null,
     levelUpHistory: Array.isArray(found.levelUpHistory) ? found.levelUpHistory : [],
     effects: (found.effects || []).map((effect) => normalizeEffect(effect)),
   };
+}
+
+export const MAX_INSPIRATION = 3;
+
+/**
+ * Inspiração e Certeza da ficha. As fichas antigas guardam só uma das duas
+ * (focusType + focusPoints); a Inspiração que convive com a Certeza fica em inspirationPoints.
+ */
+export function getFocus(sheet) {
+  const points = Number(sheet?.focusPoints) || 0;
+  return sheet?.focusType === "certainty" && points > 0
+    ? { certainty: points, inspiration: Number(sheet.inspirationPoints) || 0 }
+    : { certainty: 0, inspiration: sheet?.focusType === "certainty" ? Number(sheet.inspirationPoints) || 0 : points };
+}
+
+export function withFocus(sheet, { certainty, inspiration }) {
+  return certainty > 0
+    ? { ...sheet, focusType: "certainty", focusPoints: certainty, inspirationPoints: inspiration }
+    : { ...sheet, focusType: "inspiration", focusPoints: inspiration, inspirationPoints: 0 };
 }
 
 function isCharacterHealthyForLongRest(sheet) {
@@ -158,14 +179,6 @@ export function applyLongRest(sheet) {
     return clearOverheat(s);
   }
 
-  if (s.focusType === "certainty" && Number(s.focusPoints) > 0) {
-    return s;
-  }
-
-  s.focusType = "inspiration";
-  const current = Number(s.focusPoints) || 0;
-  const next = Math.min(3, current + 1);
-  s.focusPoints = next;
-
-  return s;
+  const focus = getFocus(s);
+  return withFocus(s, { ...focus, inspiration: Math.min(MAX_INSPIRATION, focus.inspiration + 1) });
 }

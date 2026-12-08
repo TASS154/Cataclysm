@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { canSpendResource } from "../utils/rampageRules";
+import AutoTextarea from "../ui/AutoTextarea";
 import "./AbilityCard.css";
 
 const MAGIC_FIELDS = [
@@ -107,16 +108,18 @@ export default function AbilityCard({
 
         {isExpanded && (
           <div className="ability-expanded">
-            <textarea
+            <AutoTextarea
               className="ability-desc"
+              rows={6}
               value={ability.description}
               placeholder="Descrição"
               onChange={(e) => onUpdate(ability.id, { description: e.target.value })}
               onBlur={onSave}
             />
             <div className="ability-bottom">
-              <input
-                className="ability-mini"
+              <AutoTextarea
+                className="ability-mini ability-mini--wide"
+                rows={2}
                 value={ability.effect || ""}
                 placeholder="Efeito"
                 onChange={(e) => onUpdate(ability.id, { effect: e.target.value })}
@@ -182,17 +185,17 @@ export default function AbilityCard({
               </div>
               <div className="form-group">
                 <label>Descrição</label>
-                <textarea
+                <AutoTextarea
                   value={editData.description || ""}
                   onChange={(e) => setEditData({ ...editData, description: e.target.value })}
                   className="input-login"
-                  rows="4"
+                  rows={7}
                 />
               </div>
               <div className="form-group">
                 <label>Efeito</label>
-                <input
-                  type="text"
+                <AutoTextarea
+                  rows={3}
                   value={editData.effect || ""}
                   onChange={(e) => setEditData({ ...editData, effect: e.target.value })}
                   className="input-login"

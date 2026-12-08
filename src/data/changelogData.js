@@ -1,7 +1,30 @@
 /** Versão exibida no badge de novidades (login). Incremente a cada release. */
-export const APP_CHANGELOG_VERSION = "3.0.0";
+export const APP_CHANGELOG_VERSION = "3.1.0";
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: "3.1.0",
+    date: "2026-12-08",
+    title: "Dados 3D e sessões abertas",
+    sections: [
+      {
+        heading: "Novidades",
+        items: [
+          "Dados 3D com física: o resultado é o lado em que o dado para. Clique em qualquer lugar para pular.",
+          "No painel de dados, escolha a animação: 3D, Leve ou Instantânea.",
+          "Sessões abertas: veja as mesas em andamento e quem está nelas, e entre sem precisar do código.",
+          "A sessão fica aberta enquanto houver alguém nela e se encerra depois de 6 horas vazia.",
+        ],
+      },
+      {
+        heading: "Correções",
+        items: [
+          "Ter uma Certeza guardada não impede mais o descanso: a Inspiração continua acumulando, até 3.",
+          "Os campos de texto do inventário, das habilidades e da ficha estão maiores e crescem com o texto.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.0.0",
     date: "2026-12-08",

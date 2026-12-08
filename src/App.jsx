@@ -14,7 +14,7 @@ import { UserProvider } from "./context/UserContext";
 import { purgeExpiredSessions } from "./services/sessionService";
 import { forgetLogin, hasRememberedLogin, restoreLogin } from "./services/authService";
 import { isMestreAccount } from "./utils/mestreAccount";
-import { applyLongRest, applyShortRest } from "./utils/sheetModel";
+import { applyLongRest, applyShortRest, MAX_INSPIRATION, getFocus, withFocus } from "./utils/sheetModel";
 import {
   CORE_STATS,
   EMPTY_STATS,
@@ -135,38 +135,38 @@ export default function App() {
     const before = sheetRef.current;
     const next = kind === "long" ? applyLongRest(before) : applyShortRest(before);
     commitSheet(next);
-    const gainedFocus = next.focusPoints > (Number(before.focusPoints) || 0);
+    const had = getFocus(before);
+    const has = getFocus(next);
+    const gained = has.inspiration > had.inspiration;
     const label = kind === "long" ? "Descanso longo" : "Descanso curto";
-    toast(gainedFocus ? `${label}: +1 Inspiração.` : `${label} aplicado.`, "success");
-    if (gainedFocus && next.focusPoints >= 3) {
-      const convert = await confirmDialog("Você chegou a 3 Inspirações", {
-        message: "Quer trocar as 3 por 1 Certeza (19 automático no próximo d20)?",
-        confirmLabel: "Trocar por Certeza",
-      });
-      if (convert) commitSheet((s) => ({ ...s, focusType: "certainty", focusPoints: 1 }));
-    }
+    toast(gained ? `${label}: +1 Inspiração (${has.inspiration} de ${MAX_INSPIRATION}).` : `${label} aplicado.`, "success");
+    if (gained && has.inspiration >= MAX_INSPIRATION && has.certainty === 0) convertFocus();
   };
 
-  const activateFocus = () => {
+  const convertFocus = async () => {
+    const convert = await confirmDialog("Trocar 3 Inspirações por 1 Certeza?", {
+      message: "A Certeza dá 19 automático no próximo d20. Você também pode trocar depois, na aba Info.",
+      confirmLabel: "Trocar por Certeza",
+    });
+    if (!convert) return;
+    commitSheet((s) => {
+      const focus = getFocus(s);
+      if (focus.inspiration < MAX_INSPIRATION || focus.certainty > 0) return s;
+      return withFocus(s, { certainty: 1, inspiration: focus.inspiration - MAX_INSPIRATION });
+    });
+  };
+
+  const activateFocus = (kind) => {
     const current = sheetRef.current;
-    const points = Number(current.focusPoints) || 0;
+    const focus = getFocus(current);
     if (current.pendingRollPower) {
       toast("Já há um poder ativo para o próximo d20.");
       return;
     }
-    if (points <= 0) {
-      notifyError("Você não tem Inspiração nem Certeza disponível.");
-      return;
-    }
-    const certainty = current.focusType === "certainty";
-    commitSheet({
-      ...current,
-      pendingRollPower: certainty ? "certainty" : "inspiration",
-      focusType: "inspiration",
-      focusPoints: certainty ? 0 : points - 1,
-    });
+    if (focus[kind] <= 0) return;
+    commitSheet({ ...withFocus(current, { ...focus, [kind]: focus[kind] - 1 }), pendingRollPower: kind });
     toast(
-      certainty ? "Certeza ativa: o próximo d20 será 19." : "Inspiração ativa: o próximo d20 terá vantagem.",
+      kind === "certainty" ? "Certeza ativa: o próximo d20 será 19." : "Inspiração ativa: o próximo d20 terá vantagem.",
       "success"
     );
   };
@@ -279,6 +279,7 @@ export default function App() {
     onDelete: handleDelete,
     onRequestRest: requestRest,
     onActivateFocus: activateFocus,
+    onConvertFocus: convertFocus,
     onRequestLevelUp: requestLevelUp,
     onUndoLevelUp: handleUndoLevelUp,
     onCopySheet: handleCopySheet,

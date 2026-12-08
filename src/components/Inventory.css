@@ -300,8 +300,6 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-height: 760px;
-  overflow-y: auto;
 }
 
 .inventory-item {
@@ -347,3 +345,12 @@
     justify-content: flex-end;
   }
 }
+
+.inventory-panel .panel { display: flex; flex-direction: column; gap: 16px; }
+.inventory-panel h4 { margin: 0; }
+.inventory-add-form { display: flex; flex-direction: column; gap: 12px; }
+.inventory-add-form > .btn-primary { align-self: flex-end; }
+.inventory-add-form .input-new, .equipment-block .input-new { width: 100%; }
+.form-row .input-new { flex: 1; }
+.item-description { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.inventory-search-panel .filter-section { flex-wrap: wrap; }

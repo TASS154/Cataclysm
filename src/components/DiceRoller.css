@@ -58,7 +58,7 @@
 .dice-actions { display: flex; gap: 8px; }
 .dice-roll-btn { flex: 1; padding: 12px; }
 
-.dice-formula label { display: block; margin-bottom: 4px; font-size: 13px; color: var(--text-secondary); }
+.dice-mode > span, .dice-formula label { display: block; margin-bottom: 4px; font-size: 13px; color: var(--text-secondary); }
 .dice-formula > div { display: flex; gap: 8px; }
 .dice-formula .input-new { min-width: 0; }
 .dice .error-message { margin: 6px 0 0; }

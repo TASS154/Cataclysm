@@ -5,7 +5,7 @@ Propostas ainda não feitas, da que mais ajuda a mesa para a que menos ajuda. Es
 ## Antes de abrir para outros mestres
 
 1. **Login de verdade (M).** Hoje a senha fica em texto puro no banco e é comparada no navegador. O Firebase Authentication resolve isso e permite regras de acesso no Firestore: cada um mexe só na própria ficha, e o mestre, nas da sua mesa. Rolagens secretas e a vida dos inimigos hoje só ficam escondidas na tela; com as regras, ficam protegidas também no banco.
-2. **Campanhas (M).** A sessão expira em 24 horas. Uma campanha guardaria jogadores, mapas, notas e o sistema de regras, e cada encontro continuaria de onde parou. O sistema passaria a ser da campanha, e não do navegador.
+2. **Campanhas (M).** A sessão se encerra depois de 6 horas sem ninguém. Uma campanha guardaria jogadores, mapas, notas e o sistema de regras, e cada encontro continuaria de onde parou. O sistema passaria a ser da campanha, e não do navegador.
 3. **Criar o sistema pela tela (G).** Um formulário para nome, cores, atributos e barras, salvo no banco. O mestre não precisaria editar arquivos nem publicar o app.
 
 ## Durante o jogo

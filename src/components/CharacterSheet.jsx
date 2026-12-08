@@ -25,6 +25,8 @@ import {
   KAKA_RAY_PE_COST,
 } from "../utils/userPersonalizations";
 import { system } from "../systems";
+import AutoTextarea from "../ui/AutoTextarea";
+import { getFocus } from "../utils/sheetModel";
 import "./CharacterSheet.css";
 
 const MAX_GALLERY_IMAGES = 24;
@@ -54,15 +56,16 @@ const MAGIC_FIELDS = [
   { value: "abjuracao", label: "Abjuração" },
 ];
 
-export default function CharacterSheet({ 
-  sheet, 
+export default function CharacterSheet({
+  sheet,
   effectiveStats: effectiveStatsProp,
-  onUpdateSheet, 
+  onUpdateSheet,
   onSave,
   username,
   characterId,
   onRequestRest,
   onActivateFocus,
+  onConvertFocus,
   onUndoLevelUp,
 }) {
   const effectiveStats = effectiveStatsProp || sheet.stats || {};
@@ -83,8 +86,6 @@ export default function CharacterSheet({
     field: ""
   });
   const [newTrait, setNewTrait] = useState({ name: "", effect: "" });
-  const [newTraitExpanded, setNewTraitExpanded] = useState(false);
-  const [expandedTraitIds, setExpandedTraitIds] = useState([]);
   const [newEffect, setNewEffect] = useState({
     name: "",
     description: "",
@@ -327,11 +328,11 @@ export default function CharacterSheet({
       notifyError("Por favor, insira um nome para a habilidade.");
       return;
     }
-    
-    const costValue = typeof newAbility.cost === "string" 
+
+    const costValue = typeof newAbility.cost === "string"
       ? (newAbility.cost === "" ? 0 : Number(newAbility.cost) || 0)
       : (newAbility.cost || 0);
-    
+
     const abilityToAdd = {
       id: Date.now(),
       title: newAbility.title.trim(),
@@ -342,9 +343,9 @@ export default function CharacterSheet({
       cost: costValue,
       ...(newAbility.type === "magia" && newAbility.field ? { field: newAbility.field } : {})
     };
-    
+
     onUpdateSheet({ ...sheet, abilities: [...sheet.abilities, abilityToAdd] });
-    
+
     // Reset form
     setNewAbility({
       title: "",
@@ -356,7 +357,7 @@ export default function CharacterSheet({
       field: ""
     });
     setShowAddAbilityForm(false);
-    
+
     // Save after state update
     setTimeout(() => {
       onSave();
@@ -367,18 +368,18 @@ export default function CharacterSheet({
     if (!newTrait.name.trim()) {
       return;
     }
-    
+
     const s = JSON.parse(JSON.stringify(sheet));
-    s.traits = [...(s.traits || []), { 
-      id: Date.now(), 
-      name: newTrait.name.trim(), 
-      effect: newTrait.effect || "" 
+    s.traits = [...(s.traits || []), {
+      id: Date.now(),
+      name: newTrait.name.trim(),
+      effect: newTrait.effect || ""
     }];
     onUpdateSheet(s);
-    
+
     // Reset form
     setNewTrait({ name: "", effect: "" });
-    
+
     // Save after state update
     setTimeout(() => {
       onSave();
@@ -389,7 +390,7 @@ export default function CharacterSheet({
     if (!newEffect.name.trim()) {
       return;
     }
-    
+
     const s = JSON.parse(JSON.stringify(sheet));
     s.effects = [
       ...(s.effects || []),
@@ -406,10 +407,10 @@ export default function CharacterSheet({
       }),
     ];
     onUpdateSheet(s);
-    
+
     // Reset form
     setNewEffect({ name: "", description: "", rounds: 0, damage: 0, effect: "", drainType: "", drainAmount: 0 });
-    
+
     // Save after state update
     setTimeout(() => {
       onSave();
@@ -538,9 +539,9 @@ export default function CharacterSheet({
   const filteredAbilities = sheet.abilities.filter(a => {
     const matchesType = a.type === activeAbilityTab;
     if (!matchesType) return false;
-    
+
     if (!abilitySearchQuery.trim()) return true;
-    
+
     const query = abilitySearchQuery.toLowerCase();
     return (
       (a.title || "").toLowerCase().includes(query) ||
@@ -565,6 +566,8 @@ export default function CharacterSheet({
     initialStat: "",
   };
 
+  const focus = getFocus(sheet);
+
   return (
     <div className="character-sheet">
       <Tabs tabs={TAB_CONFIG} activeTab={activeTab} onTabChange={setActiveTab} />
@@ -574,29 +577,38 @@ export default function CharacterSheet({
           <div className="panel">
             <h3>Informações do Personagem</h3>
             <div className="form-group" style={{ marginBottom: "12px" }}>
-              <label>{sheet.focusType === "certainty" ? "Certeza" : "Inspiração"}</label>
-              <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                <input
-                  type="text"
-                  className="input-login"
-                  readOnly
-                  value={`${Number(sheet.focusPoints) || 0}${sheet.focusType === "inspiration" ? " / 3" : " / 1"}`}
-                  style={{ opacity: 0.85 }}
-                />
+              <div className="focus-row">
+                <span>
+                  Inspiração <strong>{focus.inspiration} / 3</strong>
+                </span>
                 <button
                   type="button"
                   className="btn-primary small"
-                  onClick={() => onActivateFocus && onActivateFocus()}
-                  disabled={(Number(sheet.focusPoints) || 0) <= 0}
-                  title={sheet.focusType === "certainty" ? "Usar Certeza (19 automático no próximo d20)" : "Usar Inspiração (vantagem no próximo d20)"}
+                  onClick={() => onActivateFocus("inspiration")}
+                  disabled={focus.inspiration <= 0}
                 >
                   Usar
                 </button>
+                <small className="muted">Vantagem no próximo d20.</small>
               </div>
-              <div className="muted small" style={{ marginTop: "4px" }}>
-                {sheet.focusType === "certainty"
-                  ? "Enquanto houver Certeza, descanso longo não gera Inspiração."
-                  : "Inspiração concede vantagem em uma ação (próximo d20)."}
+              <div className="focus-row">
+                <span>
+                  Certeza <strong>{focus.certainty} / 1</strong>
+                </span>
+                <button
+                  type="button"
+                  className="btn-primary small"
+                  onClick={() => onActivateFocus("certainty")}
+                  disabled={focus.certainty <= 0}
+                >
+                  Usar
+                </button>
+                {focus.inspiration >= 3 && focus.certainty === 0 && (
+                  <button type="button" className="btn-outline small" onClick={onConvertFocus}>
+                    Trocar 3 Inspirações por 1 Certeza
+                  </button>
+                )}
+                <small className="muted">19 automático no próximo d20.</small>
               </div>
             </div>
             <div className="character-info-form">
@@ -1179,8 +1191,8 @@ export default function CharacterSheet({
                   </button>
                 ))}
               </div>
-              <button 
-                className="btn-primary" 
+              <button
+                className="btn-primary"
                 onClick={() => setShowAddAbilityForm(!showAddAbilityForm)}
               >
                 {showAddAbilityForm ? "✕ Cancelar" : "+ Habilidade"}
@@ -1209,21 +1221,21 @@ export default function CharacterSheet({
                     <option value="arte">Arte Divina</option>
                   </select>
                 </div>
-                <textarea
+                <AutoTextarea
                   placeholder="Descrição"
                   value={newAbility.description}
                   onChange={(e) => setNewAbility({ ...newAbility, description: e.target.value })}
                   className="input-new"
-                  rows="3"
+                  rows={6}
+                />
+                <AutoTextarea
+                  placeholder="Efeito"
+                  value={newAbility.effect}
+                  onChange={(e) => setNewAbility({ ...newAbility, effect: e.target.value })}
+                  className="input-new"
+                  rows={2}
                 />
                 <div className="form-row">
-                  <input
-                    type="text"
-                    placeholder="Efeito"
-                    value={newAbility.effect}
-                    onChange={(e) => setNewAbility({ ...newAbility, effect: e.target.value })}
-                    className="input-new"
-                  />
                   <input
                     type="text"
                     placeholder="Dano (ex: 1d8)"
@@ -1262,8 +1274,8 @@ export default function CharacterSheet({
                   <button className="btn-primary" onClick={handleAddAbility}>
                     Adicionar Habilidade
                   </button>
-                  <button 
-                    className="btn-danger" 
+                  <button
+                    className="btn-danger"
                     onClick={() => {
                       setShowAddAbilityForm(false);
                       setNewAbility({
@@ -1314,8 +1326,8 @@ export default function CharacterSheet({
               ))}
               {filteredAbilities.length === 0 && !showAddAbilityForm && (
                 <div className="empty-state">
-                  {abilitySearchQuery.trim() 
-                    ? `Nenhuma habilidade encontrada para "${abilitySearchQuery}".` 
+                  {abilitySearchQuery.trim()
+                    ? `Nenhuma habilidade encontrada para "${abilitySearchQuery}".`
                     : "Nenhuma habilidade deste tipo ainda. Clique em \"+ Habilidade\" para adicionar."}
                 </div>
               )}
@@ -1367,28 +1379,20 @@ export default function CharacterSheet({
               </button>
             </div>
             <h3>Traços</h3>
-            <div className={`trait-add ${newTraitExpanded ? "is-expanded" : ""}`}>
+            <div className="trait-add">
               <div className="trait-add-row">
-                <input 
+                <input
                   type="text"
                   value={newTrait.name}
                   onChange={(e) => setNewTrait({ ...newTrait, name: e.target.value })}
                   onKeyPress={(e) => {
-                    if (e.key === "Enter" && newTrait.name.trim() && !newTraitExpanded) {
+                    if (e.key === "Enter" && newTrait.name.trim()) {
                       handleAddTrait();
                     }
                   }}
-                  placeholder="Nome do traço" 
-                  className="input-new" 
+                  placeholder="Nome do traço"
+                  className="input-new"
                 />
-                <button
-                  type="button"
-                  className="btn-outline small"
-                  onClick={() => setNewTraitExpanded((v) => !v)}
-                  title={newTraitExpanded ? "Recolher campos" : "Expandir campos"}
-                >
-                  {newTraitExpanded ? "▾" : "▸"}
-                </button>
                 <button
                   className="btn-primary small"
                   onClick={handleAddTrait}
@@ -1397,28 +1401,13 @@ export default function CharacterSheet({
                   +
                 </button>
               </div>
-              {newTraitExpanded ? (
-                <textarea
-                  value={newTrait.effect}
-                  onChange={(e) => setNewTrait({ ...newTrait, effect: e.target.value })}
-                  placeholder="Efeito"
-                  className="input-new trait-edit-effect--expanded"
-                  rows={4}
-                />
-              ) : (
-                <input 
-                  type="text"
-                  value={newTrait.effect}
-                  onChange={(e) => setNewTrait({ ...newTrait, effect: e.target.value })}
-                  onKeyPress={(e) => {
-                    if (e.key === "Enter" && newTrait.name.trim()) {
-                      handleAddTrait();
-                    }
-                  }}
-                  placeholder="Efeito" 
-                  className="input-new" 
-                />
-              )}
+              <AutoTextarea
+                value={newTrait.effect}
+                onChange={(e) => setNewTrait({ ...newTrait, effect: e.target.value })}
+                placeholder="Efeito"
+                className="input-new"
+                rows={3}
+              />
             </div>
             <ul className="trait-list">
               {(sheet.traits || [])
@@ -1431,25 +1420,10 @@ export default function CharacterSheet({
                   );
                 })
                 .map((tr) => {
-                  const expanded = expandedTraitIds.includes(tr.id);
                   return (
-                <li key={tr.id} className={`trait-item ${expanded ? "is-expanded" : ""}`}>
+                <li key={tr.id} className="trait-item">
                   <div className="trait-edit">
                     <div className="trait-edit-toolbar">
-                      <button
-                        type="button"
-                        className="btn-outline small"
-                        onClick={() =>
-                          setExpandedTraitIds((prev) =>
-                            prev.includes(tr.id)
-                              ? prev.filter((id) => id !== tr.id)
-                              : [...prev, tr.id]
-                          )
-                        }
-                        title={expanded ? "Recolher" : "Expandir"}
-                      >
-                        {expanded ? "▾" : "▸"}
-                      </button>
                       <input
                         type="text"
                         className="input-new trait-edit-name"
@@ -1465,27 +1439,11 @@ export default function CharacterSheet({
                         onBlur={onSave}
                       />
                     </div>
-                    {expanded ? (
-                      <textarea
-                        className="input-new trait-edit-effect trait-edit-effect--expanded"
-                        value={tr.effect || ""}
-                        placeholder="Efeito"
-                        rows={5}
-                        onChange={(e) => {
-                          const s = JSON.parse(JSON.stringify(sheet));
-                          s.traits = (s.traits || []).map((t) =>
-                            t.id === tr.id ? { ...t, effect: e.target.value } : t
-                          );
-                          onUpdateSheet(s);
-                        }}
-                        onBlur={onSave}
-                      />
-                    ) : (
-                      <input
-                        type="text"
+                      <AutoTextarea
                         className="input-new trait-edit-effect"
                         value={tr.effect || ""}
                         placeholder="Efeito"
+                        rows={3}
                         onChange={(e) => {
                           const s = JSON.parse(JSON.stringify(sheet));
                           s.traits = (s.traits || []).map((t) =>
@@ -1495,7 +1453,6 @@ export default function CharacterSheet({
                         }}
                         onBlur={onSave}
                       />
-                    )}
                   </div>
                   <button
                     className="link-danger"
@@ -1516,44 +1473,44 @@ export default function CharacterSheet({
             <h3 className="mt">Condições</h3>
             <div className="effect-add-form">
               <div className="form-row">
-                <input 
+                <input
                   type="text"
                   value={newEffect.name}
                   onChange={(e) => setNewEffect({ ...newEffect, name: e.target.value })}
-                  placeholder="Nome da condição" 
-                  className="input-new" 
-                />
-                <input 
-                  type="text"
-                  value={newEffect.description}
-                  onChange={(e) => setNewEffect({ ...newEffect, description: e.target.value })}
-                  placeholder="Descrição" 
-                  className="input-new" 
+                  placeholder="Nome da condição"
+                  className="input-new"
                 />
               </div>
+              <AutoTextarea
+                value={newEffect.description}
+                onChange={(e) => setNewEffect({ ...newEffect, description: e.target.value })}
+                placeholder="Descrição"
+                className="input-new"
+                rows={3}
+              />
               <div className="form-row">
-                <input 
+                <input
                   type="number"
                   value={newEffect.rounds === "" ? "" : newEffect.rounds}
                   onChange={(e) => setNewEffect({ ...newEffect, rounds: e.target.value === "" ? "" : Number(e.target.value) || 0 })}
-                  placeholder="Rodadas (0 = até remover)" 
-                  className="input-number" 
+                  placeholder="Rodadas (0 = até remover)"
+                  className="input-number"
                   min="0"
                 />
-                <input 
+                <input
                   type="number"
                   value={newEffect.damage === "" ? "" : newEffect.damage}
                   onChange={(e) => setNewEffect({ ...newEffect, damage: e.target.value === "" ? "" : Number(e.target.value) || 0 })}
-                  placeholder="Dano por rodada" 
-                  className="input-number" 
+                  placeholder="Dano por rodada"
+                  className="input-number"
                   min="0"
                 />
-                <input 
+                <input
                   type="text"
                   value={newEffect.effect}
                   onChange={(e) => setNewEffect({ ...newEffect, effect: e.target.value })}
-                  placeholder="Efeito adicional" 
-                  className="input-new" 
+                  placeholder="Efeito adicional"
+                  className="input-new"
                 />
               </div>
               <div className="form-row">
@@ -1578,12 +1535,12 @@ export default function CharacterSheet({
                   <option value="vigor">Vigor</option>
                   <option value="inata">Inata</option>
                 </select>
-                <input 
+                <input
                   type="number"
                   value={newEffect.drainAmount === "" ? "" : newEffect.drainAmount}
                   onChange={(e) => setNewEffect({ ...newEffect, drainAmount: e.target.value === "" ? "" : Number(e.target.value) || 0 })}
-                  placeholder="Qtd. dreno" 
-                  className="input-number" 
+                  placeholder="Qtd. dreno"
+                  className="input-number"
                   min="0"
                   disabled={!newEffect.drainType}
                 />
@@ -1712,13 +1669,13 @@ export default function CharacterSheet({
                 📜 Lore
               </button>
             </div>
-            <textarea
+            <AutoTextarea
               className="notes-textarea"
               value={sheet.notes || ""}
               onChange={(e) => onUpdateSheet({ ...sheet, notes: e.target.value })}
               onBlur={onSave}
               placeholder="Anotações sobre o personagem..."
-              rows="12"
+              rows={18}
             />
           </div>
 

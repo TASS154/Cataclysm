@@ -1,154 +1,171 @@
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "../config/firebase";
 import { useUser } from "../context/UserContext";
-import { getSession, addToken, hasTokenInSession, purgeExpiredSessions } from "../services/sessionService";
+import { addToken, getSession, hasTokenInSession, listOpenSessions, onlineNames } from "../services/sessionService";
 import "./JoinPage.css";
+
+function extractSessionId(input) {
+  const text = input.trim();
+  return text.match(/\/session\/([a-zA-Z0-9_-]+)/)?.[1] || text;
+}
+
+function SessionRow({ session, busy, onEnter }) {
+  const online = onlineNames(session);
+  return (
+    <li>
+      <button type="button" className="session-row" disabled={busy} onClick={() => onEnter(session.id)}>
+        <span>
+          <strong>{session.name || "Sessão"}</strong>
+          <small>Mestre: {session.gmUsername}</small>
+          <small>{online.length ? `Na mesa agora: ${online.join(", ")}` : "Ninguém na mesa agora"}</small>
+        </span>
+        <b>Entrar</b>
+      </button>
+    </li>
+  );
+}
 
 export default function JoinPage() {
   const navigate = useNavigate();
   const { username } = useUser();
+  const [sessions, setSessions] = useState(null); // null = carregando
   const [code, setCode] = useState("");
-  const [step, setStep] = useState("code"); // "code" | "pick" | "joining"
-  const [session, setSession] = useState(null);
+  const [picking, setPicking] = useState(null); // sessão à espera da escolha do personagem
   const [characters, setCharacters] = useState([]);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    purgeExpiredSessions().catch(() => {});
+  const refresh = useCallback(() => {
+    listOpenSessions()
+      .then(setSessions)
+      .catch((err) => {
+        console.error(err);
+        setSessions([]);
+        setError("Não foi possível carregar as sessões abertas. Você ainda pode entrar pelo código.");
+      });
   }, []);
 
   useEffect(() => {
-    if (!username) return;
-    getDocs(collection(db, "users", username, "characters")).then((snap) => {
-      setCharacters(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-    });
-  }, [username]);
+    refresh();
+    const timer = setInterval(() => document.visibilityState === "visible" && refresh(), 60000);
+    return () => clearInterval(timer);
+  }, [refresh]);
 
-  const extractSessionId = (input) => {
-    const t = input.trim();
-    const match = t.match(/\/session\/([a-zA-Z0-9_-]+)/);
-    if (match) return match[1];
-    return t;
-  };
-
-  const handleSubmitCode = async (e) => {
-    e.preventDefault();
+  const enter = async (id) => {
     setError("");
-    const sessionId = extractSessionId(code);
-    if (!sessionId) {
-      setError("Digite o código ou cole o link da sessão.");
-      return;
-    }
-    let data;
+    if (!id) return setError("Digite o código ou cole o link da sessão.");
+    setBusy(true);
     try {
       // Um código com caracteres inválidos faz o Firestore lançar erro.
-      data = await getSession(sessionId);
-    } catch (err) {
-      console.error(err);
-    }
-    if (!data) {
-      setError("Sessão não encontrada. Verifique o código.");
-      return;
-    }
-    setSession(data);
-    const hasToken = await hasTokenInSession(sessionId, username);
-    if (hasToken) {
-      navigate(`/session/${sessionId}`);
-      return;
-    }
-    if (characters.length === 0) {
-      setError("Você não tem nenhum personagem. Crie uma ficha primeiro.");
-      return;
-    }
-    setStep("pick");
-  };
-
-  const handlePickCharacter = async (character) => {
-    if (!session) return;
-    setError("");
-    setStep("joining");
-    try {
-      const centerX = Math.floor(session.mapWidth / 2);
-      const centerY = Math.floor(session.mapHeight / 2);
-      await addToken(session.id, {
-        ownerUsername: username,
-        characterId: character.id,
-        characterName: character.name || "Personagem",
-        x: centerX,
-        y: centerY,
-        mapIndex: session.currentMapIndex,
-        image: String(character.image || "").startsWith("http") ? character.image : "",
-      });
-      navigate(`/session/${session.id}`);
+      const session = await getSession(id).catch(() => null);
+      if (!session) {
+        refresh();
+        return setError("Sessão não encontrada. Ela pode ter sido encerrada.");
+      }
+      if (session.gmUsername === username || (await hasTokenInSession(id, username))) {
+        return navigate(`/session/${id}`);
+      }
+      const snap = await getDocs(collection(db, "users", username, "characters"));
+      if (snap.empty) return setError("Você ainda não tem personagem. Crie uma ficha e volte aqui.");
+      setCharacters(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      setPicking(session);
     } catch (err) {
       console.error(err);
       setError("Erro ao entrar na sessão: " + err.message);
-      setStep("pick");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pick = async (character) => {
+    setError("");
+    setBusy(true);
+    try {
+      await addToken(picking.id, {
+        ownerUsername: username,
+        characterId: character.id,
+        characterName: character.name || "Personagem",
+        x: Math.floor(picking.mapWidth / 2),
+        y: Math.floor(picking.mapHeight / 2),
+        mapIndex: picking.currentMapIndex,
+        image: String(character.image || "").startsWith("http") ? character.image : "",
+      });
+      navigate(`/session/${picking.id}`);
+    } catch (err) {
+      console.error(err);
+      setError("Erro ao entrar na sessão: " + err.message);
+      setBusy(false);
     }
   };
 
   return (
-    <div className="join-page">
-      <div className="join-panel">
-        <h2>Entrar na sessão</h2>
-        {step === "code" && (
-          <form onSubmit={handleSubmitCode}>
-            <div className="form-group">
-              <label>Código ou link da sessão</label>
-              <input
-                type="text"
-                className="input-login"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="Cole o link ou o código"
-              />
-            </div>
-            {error && <div className="error-message">{error}</div>}
-            <button type="submit" className="btn-primary fullwidth">
-              Entrar
-            </button>
-          </form>
-        )}
-        {step === "pick" && (
-          <div className="join-pick">
-            <p className="muted">Escolha o personagem para esta sessão:</p>
-            <ul className="join-char-list">
+    <main className="join-page">
+      <div className="join-panel view-enter" key={picking ? "pick" : "list"}>
+        {picking ? (
+          <>
+            <h2>Com qual personagem?</h2>
+            <p className="muted">Sessão: {picking.name || picking.id}</p>
+            <ul className="join-list">
               {characters.map((c) => (
                 <li key={c.id}>
-                  <button
-                    type="button"
-                    className="btn-primary fullwidth"
-                    onClick={() => handlePickCharacter(c)}
-                  >
-                    {c.name || "Sem nome"}
+                  <button type="button" className="session-row" disabled={busy} onClick={() => pick(c)}>
+                    <span>
+                      <strong>{c.name || "Sem nome"}</strong>
+                      <small>Nível {c.level || 1}</small>
+                    </span>
                   </button>
                 </li>
               ))}
             </ul>
-            {error && <div className="error-message">{error}</div>}
-            <button
-              type="button"
-              className="btn-secondary fullwidth"
-              onClick={() => { setStep("code"); setSession(null); setError(""); }}
+          </>
+        ) : (
+          <>
+            <div className="section-head">
+              <h2>Sessões abertas</h2>
+              <button type="button" className="link-btn" onClick={refresh}>
+                Atualizar
+              </button>
+            </div>
+            {sessions === null && (
+              <div className="skeleton-list" role="status" aria-label="Carregando sessões">
+                <i />
+                <i />
+              </div>
+            )}
+            {sessions?.length === 0 && <p className="muted">Nenhuma sessão aberta. Quando um mestre criar uma, ela aparece aqui.</p>}
+            <ul className="join-list">
+              {(sessions || []).map((s) => (
+                <SessionRow key={s.id} session={s} busy={busy} onEnter={enter} />
+              ))}
+            </ul>
+            <form
+              className="join-code"
+              onSubmit={(e) => {
+                e.preventDefault();
+                enter(extractSessionId(code));
+              }}
             >
-              Voltar
-            </button>
+              <label htmlFor="join-code">Ou entre pelo código ou link</label>
+              <div>
+                <input id="join-code" className="input-new" value={code} onChange={(e) => setCode(e.target.value)} />
+                <button type="submit" className="btn-outline" disabled={busy}>
+                  Entrar
+                </button>
+              </div>
+            </form>
+          </>
+        )}
+        {error && (
+          <div className="error-message" role="alert">
+            {error}
           </div>
         )}
-        {step === "joining" && (
-          <p className="muted">Entrando na sessão...</p>
-        )}
-        <button
-          type="button"
-          className="btn-secondary fullwidth"
-          style={{ marginTop: 16 }}
-          onClick={() => navigate("/")}
-        >
-          Voltar ao início
+        <button type="button" className="btn-secondary fullwidth" onClick={() => (picking ? setPicking(null) : navigate("/"))}>
+          {picking ? "Voltar às sessões" : "Voltar às fichas"}
         </button>
       </div>
-    </div>
+    </main>
   );
 }
