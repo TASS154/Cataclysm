@@ -5,6 +5,9 @@ import {
 } from "./rampageRules";
 import { advanceTurn, getCurrentParticipant, normalizeRoundTracker } from "./roundTracker";
 import { fetchCharacterSheet, writeCharacterSheet } from "../services/characterPatchService";
+import { isNpcToken } from "../services/combatActions";
+import { logSessionEvent } from "../services/sessionRollService";
+import { updateToken } from "../services/sessionService";
 import { canUseKakaRays, decayRaysOnRound } from "./userPersonalizations";
 
 /**
@@ -23,13 +26,30 @@ export function resolveParticipantCharacter(participant, tokens, gmUsername) {
       label: participant.label,
     };
   }
-  // NPC — sem ficha de user; combate fica no token.combatState (futuro)
+  // Personagem do mestre com ficha própria conta como os outros; criatura sem ficha usa o token.
+  const token = (tokens || []).find((t) => t.id === participant.tokenId);
+  const hasSheet = token && !isNpcToken(token);
   return {
-    ownerUsername: null,
-    characterId: null,
+    ownerUsername: hasSheet ? token.ownerUsername : null,
+    characterId: hasSheet ? token.characterId : null,
     tokenId: participant.tokenId || null,
     label: participant.label,
   };
+}
+
+/** Passa os efeitos de uma criatura sem ficha: vida e efeitos ficam no token. */
+async function tickNpc(session, tokens, target, mode) {
+  const token = (tokens || []).find((t) => t.id === target?.tokenId);
+  if (!token || !isNpcToken(token) || !token.effects?.length) return null;
+  const before = Number(token.hp) || 0;
+  const { sheet, log } = tickEffects({ bars: { hp: before, maxHp: token.maxHp || 0 }, effects: token.effects }, mode);
+  const hp = Number(sheet.bars.hp) || 0;
+  // O mesmo token pode passar por dois momentos neste avanço.
+  token.hp = hp;
+  token.effects = sheet.effects || [];
+  await updateToken(session.id, token.id, { hp, effects: token.effects });
+  if (before > 0 && hp === 0) logSessionEvent(session.id, "down", `${token.characterName} caiu.`);
+  return log.length ? { who: target.label, logs: log, kind: mode } : null;
 }
 
 async function applyTickModes(sheet, modes, withRegen) {
@@ -51,11 +71,8 @@ async function applyTickModes(sheet, modes, withRegen) {
  * Processa avanço de turno: turnEnd do anterior, turnStart (+regen) do novo,
  * e ticks `round` quando a rodada muda.
  */
-export async function processTurnAdvance({
-  session,
-  tokens,
-  direction = 1,
-}) {
+export async function processTurnAdvance({ session, tokens: liveTokens, direction = 1 }) {
+  const tokens = (liveTokens || []).map((t) => ({ ...t }));
   const gmUsername = session?.gmUsername;
   const before = normalizeRoundTracker(session?.roundTracker);
   const leaving = getCurrentParticipant(before);
@@ -76,6 +93,15 @@ export async function processTurnAdvance({
       if (logs.length) combatLogs.push({ who: leaveTarget.label, logs, kind: "turnEnd" });
     }
   }
+
+  const tickNpcs = async (targets, mode) => {
+    if (direction <= 0) return;
+    for (const target of targets) {
+      const log = await tickNpc(session, tokens, target, mode);
+      if (log) combatLogs.push(log);
+    }
+  };
+  await tickNpcs([leaveTarget], "turnEnd");
 
   if (wrappedRound && direction > 0) {
     const seen = new Set();
@@ -102,6 +128,7 @@ export async function processTurnAdvance({
     for (const p of after.turnOrder) {
       await processRoundForTarget(resolveParticipantCharacter(p, tokens, gmUsername));
     }
+    await tickNpcs(after.turnOrder.map((p) => resolveParticipantCharacter(p, tokens, gmUsername)), "round");
     // Garante decay do Kaká mesmo se ainda não estiver na ordem de turno
     for (const token of tokens || []) {
       if (!token?.ownerUsername || !token.characterId) continue;
@@ -123,6 +150,8 @@ export async function processTurnAdvance({
       if (logs.length) combatLogs.push({ who: enterTarget.label, logs, kind: "turnStart" });
     }
   }
+
+  await tickNpcs([enterTarget], "turnStart");
 
   return { tracker: after, combatLogs };
 }

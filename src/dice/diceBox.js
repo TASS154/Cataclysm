@@ -18,6 +18,7 @@ import {
   WebGLRenderer,
 } from "three";
 import { FPS, throwDice } from "./physics";
+import { auraAt, dieTone } from "./rollFx";
 import { cross, dot, getSolid, scale, sub, unit } from "./solids";
 import "./dice3d.css";
 
@@ -270,11 +271,20 @@ function play(meshes, parts, frames, dice) {
       if (!show) return;
       meshes.forEach((mesh, k) => {
         const die = dice[parts[k].die];
+        const tone = dieTone(die);
         if (die.dropped) mesh.material.color.set(0x555555);
-        else if (die.sides === 20 && die.value === 20) mesh.material.emissive.set(0x0c7a4d);
-        else if (die.sides === 20 && die.value === 1) mesh.material.emissive.set(0x8f1414);
+        else if (tone === "max") mesh.material.emissive.set(0x0c7a4d);
+        else if (tone === "min") mesh.material.emissive.set(0x8f1414);
       });
       pose(frames.length - 1);
+      meshes.forEach((mesh, k) => {
+        const tone = dieTone(dice[parts[k].die]);
+        if (tone !== "high" && tone !== "low") return;
+        const point = mesh.position.clone().project(camera);
+        const edge = mesh.position.clone().add(new Vector3(1, 0, 0)).project(camera);
+        const unitPx = ((edge.x - point.x) * window.innerWidth) / 2;
+        auraAt(((point.x + 1) * window.innerWidth) / 2, ((1 - point.y) * window.innerHeight) / 2, unitPx * 4.4, tone);
+      });
       timers.push(setTimeout(() => canvas.classList.add("is-fading"), HOLD_MS));
       timers.push(setTimeout(clear, HOLD_MS + FADE_MS));
     }

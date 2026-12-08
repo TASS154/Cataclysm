@@ -36,6 +36,8 @@ import {
   MAKU_CIRCLE_NAME,
 } from "../utils/userPersonalizations";
 import MapToken from "./MapToken";
+import TokenMenu from "./TokenMenu";
+import { isNpcToken } from "../services/combatActions";
 import { useMapViewport } from "../hooks/useMapViewport";
 import { subscribeCharacterSheet } from "../services/characterPatchService";
 import { RESOURCES, resourceMax } from "../utils/rampageRules";
@@ -74,7 +76,6 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
   const [gmTokenColor, setGmTokenColor] = useState("#6b7280");
   const [joinColor, setJoinColor] = useState("#6b7280");
   const [tokenMenu, setTokenMenu] = useState({ tokenId: null, x: 0, y: 0 });
-  const [tokenEditColor, setTokenEditColor] = useState("#6b7280");
   const [rulerMode, setRulerMode] = useState(false);
   const [rulerPoints, setRulerPoints] = useState([]);
   const [allAreas, setAllAreas] = useState([]);
@@ -87,7 +88,6 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
   const [coneAngleDeg, setConeAngleDeg] = useState(90);
   const [showNotesOverlay, setShowNotesOverlay] = useState(false);
   const [gmTokenHp, setGmTokenHp] = useState("");
-  const [hpDraft, setHpDraft] = useState("");
   const [gmTokenW, setGmTokenW] = useState("1");
   const [gmTokenH, setGmTokenH] = useState("1");
   const [areaRadius, setAreaRadius] = useState("3");
@@ -181,6 +181,11 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
     const sheet = sheets[`${token.ownerUsername}/${token.characterId}`];
     if (sheet && HP) return { value: Number(sheet.bars?.hp) || 0, max: Number(resourceMax(HP, sheet)) || 0 };
     return token.maxHp ? { value: Number(token.hp) || 0, max: token.maxHp } : null;
+  };
+
+  const tokenEffects = (token) => {
+    if (!isGM && token.ownerUsername !== username) return [];
+    return (isNpcToken(token) ? token.effects : sheets[`${token.ownerUsername}/${token.characterId}`]?.effects) || [];
   };
 
   const lastPing = session?.lastPing;
@@ -284,19 +289,11 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
     await deleteToken(sessionId, tokenId).catch(console.error);
   };
 
+  const closeTokenMenu = () => setTokenMenu({ tokenId: null, x: 0, y: 0 });
+
   const openTokenMenu = (token, x, y) => {
     if (!canEditTokenColor(token)) return;
-    setTokenMenu({ tokenId: token.id, x: Math.min(x, window.innerWidth - 236), y: Math.max(8, Math.min(y, window.innerHeight - 340)) });
-    setTokenEditColor(token.color || "#6b7280");
-    setHpDraft("");
-  };
-
-  const changeNpcHp = async (token, sign) => {
-    const amount = Math.abs(Number(hpDraft) || 0);
-    if (!amount) return notifyError("Digite o valor do dano ou da cura.");
-    const hp = Math.max(0, Math.min(token.maxHp, (Number(token.hp) || 0) - sign * amount));
-    await updateToken(sessionId, token.id, { hp }).catch((err) => notifyError(err.message));
-    setHpDraft("");
+    setTokenMenu({ tokenId: token.id, x, y });
   };
 
   const duplicateToken = async (token) => {
@@ -364,11 +361,6 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
     const w = session.mapWidth || 20;
     const cells = cover ? Array.from({ length: w * (session.mapHeight || 15) }, (_, i) => ({ x: i % w, y: Math.floor(i / w) })) : [];
     updateFogCells(sessionId, cells).catch((err) => notifyError(err.message));
-  };
-
-  const handleTokenColorChange = async (tokenId, color) => {
-    await updateToken(sessionId, tokenId, { color }).catch(console.error);
-    setTokenMenu({ tokenId: null, x: 0, y: 0 });
   };
 
   const getCellFromEvent = (e) => {
@@ -810,6 +802,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
           dragging={isDraggingThis}
           active={active}
           health={tokenHealth(token)}
+          effects={tokenEffects(token)}
           onPointerDown={(e) => handleTokenPointerDown(e, token)}
           onMenu={(mx, my) => openTokenMenu(token, mx, my)}
           onStep={(dx, dy) =>
@@ -1082,33 +1075,19 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
           </div>
         </div>
       )}
-      {tokenMenu.tokenId && (
-        <div
-          className="map-token-menu"
-          style={{ left: tokenMenu.x, top: tokenMenu.y }}
-        >
-          {menuToken && <strong>{menuToken.characterName}</strong>}
-          <div className="form-group">
-            <label>Cor</label>
-            <input type="color" value={tokenEditColor} onChange={(e) => setTokenEditColor(e.target.value)} className="input-color" />
-          </div>
-          <button type="button" className="btn-primary fullwidth" onClick={() => handleTokenColorChange(tokenMenu.tokenId, tokenEditColor)}>Aplicar cor</button>
-          {menuToken && isGM && menuToken.maxHp > 0 && (
-            <div className="map-token-hp">
-              <span>Vida {menuToken.hp}/{menuToken.maxHp}</span>
-              <input type="number" min={0} className="input-number" aria-label="Valor" placeholder="0" value={hpDraft} onChange={(e) => setHpDraft(e.target.value)} />
-              <button type="button" className="btn-danger small" onClick={() => changeNpcHp(menuToken, 1)}>Dano</button>
-              <button type="button" className="btn-success small" onClick={() => changeNpcHp(menuToken, -1)}>Cura</button>
-            </div>
-          )}
-          {menuToken && isGM && String(menuToken.characterId).startsWith("npc-") && (
-            <button type="button" className="btn-outline fullwidth" onClick={() => duplicateToken(menuToken)}>Duplicar</button>
-          )}
-          {menuToken && (
-            <button type="button" className="btn-danger fullwidth" onClick={() => handleRemoveToken(menuToken.id)}>Remover token</button>
-          )}
-          <button type="button" className="btn-secondary fullwidth" style={{ marginTop: 6 }} onClick={() => setTokenMenu({ tokenId: null, x: 0, y: 0 })}>Fechar</button>
-        </div>
+      {menuToken && (
+        <TokenMenu
+          key={menuToken.id}
+          sessionId={sessionId}
+          token={menuToken}
+          at={tokenMenu}
+          isGM={isGM}
+          health={tokenHealth(menuToken)}
+          effects={tokenEffects(menuToken)}
+          onClose={closeTokenMenu}
+          onDuplicate={() => duplicateToken(menuToken)}
+          onRemove={() => handleRemoveToken(menuToken.id)}
+        />
       )}
       {showNotesOverlay && (
         <div className="map-join-overlay" onClick={() => setShowNotesOverlay(false)}>

@@ -1,0 +1,38 @@
+.roll-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 2600;
+  pointer-events: none;
+  background: radial-gradient(circle, color-mix(in srgb, var(--fx) 28%, transparent), color-mix(in srgb, var(--fx) 75%, transparent));
+  opacity: 0;
+  /* Dois pulsos por segundo: abaixo do limite de risco para quem tem epilepsia fotossensível. */
+  animation: roll-pulse 0.5s ease-in-out 2;
+}
+.roll-flash--max, .roll-aura--high, .die-aura--high { --fx: #22c77a; }
+.roll-flash--min, .roll-aura--low, .die-aura--low { --fx: #ef3b3b; }
+
+.roll-aura {
+  position: fixed;
+  z-index: 2499; /* logo abaixo dos dados 3D */
+  pointer-events: none;
+  border-radius: 50%;
+  translate: -50% -50%;
+  background: radial-gradient(circle, var(--fx) 35%, transparent 70%);
+  opacity: 0;
+  animation: roll-pulse 0.5s ease-in-out 3;
+}
+
+/* O dado do painel é recortado em polígono; a aura fica no elemento de fora. */
+.die-aura { display: inline-flex; }
+.die-aura--high, .die-aura--low {
+  filter: drop-shadow(0 0 5px var(--fx));
+  animation: die-aura 0.5s ease-in-out 4;
+}
+
+@keyframes roll-pulse { 50% { opacity: 0.85; } }
+@keyframes die-aura { 50% { filter: drop-shadow(0 0 4px var(--fx)) drop-shadow(0 0 12px var(--fx)); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .roll-flash, .roll-aura { animation-duration: 1.2s !important; animation-iteration-count: 1 !important; }
+  .die-aura { animation: none; }
+}

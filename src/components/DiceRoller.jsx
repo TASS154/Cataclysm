@@ -1,6 +1,7 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { MAX_DICE, attributeResolver, dieSides, parseFormula, rollDie } from "../utils/dice";
-import { DICE_MODES, getDiceMode, preloadDice, rollDice, setDiceMode } from "../dice/rollDice";
+import { dieTone } from "../dice/rollFx";
+import { DICE_MODES, TUMBLE_MS, getDiceMode, preloadDice, rollDice, setDiceMode } from "../dice/rollDice";
 import { getRollHistory, saveRollToHistory } from "../services/rollHistoryService";
 import { saveSessionRoll } from "../services/sessionRollService";
 import { updateSession } from "../services/sessionService";
@@ -9,7 +10,6 @@ import { notifyError, toast } from "../ui/feedback";
 import { system } from "../systems";
 import "./DiceRoller.css";
 
-const TUMBLE_MS = 520;
 const CERTAINTY_VALUE = 19;
 const MODES = [
   { id: "normal", label: "Normal" },
@@ -37,15 +37,17 @@ function Die({ die, delay, animate }) {
     };
   }, [die, delay, animate]);
 
-  const extreme = die.sides === 20 && settled && !die.dropped && (die.value === 20 ? "max" : die.value === 1 ? "min" : "");
+  const extreme = settled ? dieTone(die) : "";
   return (
-    <span
-      className={`die die--d${die.sides} ${settled ? "die--settled" : "die--rolling"} ${die.dropped && settled ? "die--dropped" : ""} ${
-        extreme ? `die--${extreme}` : ""
-      }`}
-      title={`d${die.sides}${die.dropped ? " (descartado)" : ""}`}
-    >
-      {shown}
+    <span className={`die-aura ${extreme ? `die-aura--${extreme}` : ""}`}>
+      <span
+        className={`die die--d${die.sides} ${settled ? "die--settled" : "die--rolling"} ${die.dropped && settled ? "die--dropped" : ""} ${
+          extreme ? `die--${extreme}` : ""
+        }`}
+        title={`d${die.sides}${die.dropped ? " (descartado)" : ""}`}
+      >
+        {shown}
+      </span>
     </span>
   );
 }

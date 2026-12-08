@@ -20,6 +20,10 @@ export async function saveSessionRoll(sessionId, rollData) {
   }
 }
 
+/** Acontecimento da sessão (queda, troca de cena…): aparece na mesa e alimenta o diário. */
+export const logSessionEvent = (sessionId, type, text, { visibility = "all", roller = "" } = {}) =>
+  saveSessionRoll(sessionId, { kind: "event", type, text, visibility, roller });
+
 export function subscribeSessionRolls(sessionId, callback, limitCount = 40) {
   if (!sessionId) return () => {};
   const q = query(

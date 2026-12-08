@@ -20,12 +20,13 @@ import {
   moveTurnOrderEntry,
 } from "../utils/roundTracker";
 import { processTurnAdvance, resolveParticipantCharacter } from "../utils/sessionCombatTick";
-import { normalizeEffect, resourceMax, RESOURCES } from "../utils/rampageRules";
+import { resourceMax, RESOURCES } from "../utils/rampageRules";
 import { rollFormula, attributeResolver } from "../utils/dice";
 import { applyInitiative } from "../utils/roundTracker";
 import { STAT_LABELS } from "../utils/rampageRules";
 import { system } from "../systems";
-import { notifyError, openDialog, toast } from "../ui/feedback";
+import { addSheetEffect, askEffect, changeSheetHp } from "../services/combatActions";
+import { notifyError, toast } from "../ui/feedback";
 import "./SessionGmPanel.css";
 
 export default function SessionGmPanel({
@@ -192,24 +193,11 @@ export default function SessionGmPanel({
     }
   };
 
-  const applyGmDamage = async (owner, characterId, amount) => {
-    const sheet = await fetchCharacterSheet(owner, characterId);
-    if (!sheet) return;
-    const s = JSON.parse(JSON.stringify(sheet));
-    if (!s.bars) s.bars = {};
-    const hp = RESOURCES.find((r) => r.key === "hp");
-    const current = Number(s.bars.hp) || 0;
-    const next = current - (Number(amount) || 0);
-    // Cura não passa do máximo, mas não tira PV extra que o personagem já tinha.
-    s.bars.hp = Math.max(0, amount < 0 ? Math.min(next, Math.max(current, Number(resourceMax(hp, s)) || 0)) : next);
-    await writeCharacterSheet(owner, characterId, s);
-  };
-
   const changeHp = async (key, sh, sign) => {
     const amount = Math.abs(Number(damageDraft[key]) || 0);
     if (!amount) return notifyError("Digite o valor do dano ou da cura.");
     try {
-      await applyGmDamage(sh._owner, sh.id, sign * amount);
+      await changeSheetHp(sessionId, sh._owner, sh.id, sign * amount);
       setDamageDraft((d) => ({ ...d, [key]: "" }));
     } catch (err) {
       notifyError("Não foi possível aplicar: " + err.message);
@@ -238,33 +226,8 @@ export default function SessionGmPanel({
   };
 
   const addGmEffect = async (owner, characterId) => {
-    const form = await openDialog({
-      title: "Adicionar efeito",
-      fields: [
-        { name: "name", label: "Nome", placeholder: "Envenenado", required: true },
-        {
-          name: "tickMode",
-          label: "Quando age",
-          defaultValue: "turnEnd",
-          options: [
-            { value: "turnStart", label: "Início do turno" },
-            { value: "turnEnd", label: "Fim do turno" },
-            { value: "round", label: "Fim da rodada" },
-          ],
-        },
-        { name: "damage", label: "Dano por vez", type: "number", min: 0, defaultValue: 0 },
-        { name: "rounds", label: "Duração (0 = até remover)", type: "number", min: 0, defaultValue: 3 },
-      ],
-    });
-    if (!form) return;
-    const { name, tickMode } = form;
-    const damage = Number(form.damage) || 0;
-    const rounds = Number(form.rounds) || 0;
-    const sheet = await fetchCharacterSheet(owner, characterId);
-    if (!sheet) return;
-    const s = JSON.parse(JSON.stringify(sheet));
-    s.effects = [...(s.effects || []), normalizeEffect({ id: Date.now(), name, damage, rounds, tickMode })];
-    await writeCharacterSheet(owner, characterId, s);
+    const effect = await askEffect();
+    if (effect) await addSheetEffect(owner, characterId, effect).catch((err) => notifyError("Não foi possível aplicar: " + err.message));
   };
 
   const syncTurnOrderFromMap = async () => {
@@ -531,7 +494,7 @@ export default function SessionGmPanel({
           <section className="session-gm-block">
             <h4>Rolagens da mesa</h4>
             <ul style={{ listStyle: "none", padding: 0, maxHeight: 180, overflow: "auto" }}>
-              {sessionRolls.filter((r) => r.kind !== "chat").map((r) => (
+              {sessionRolls.filter((r) => r.kind === "roll" || r.kind === "initiative").map((r) => (
                 <li key={r.id} style={{ marginBottom: 6, fontSize: 12 }}>
                   <strong>{r.characterName || r.roller}</strong>: {r.diceString} → <strong>{r.total}</strong>
                   {r.attribute && r.attribute !== "puro" ? ` (${r.attribute})` : ""}

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { saveSessionRoll } from "../services/sessionRollService";
+import { dieTone } from "../dice/rollFx";
 import { rollDice } from "../dice/rollDice";
 import { attributeResolver } from "../utils/dice";
 import { STAT_LABELS } from "../utils/rampageRules";
@@ -7,7 +8,7 @@ import { STAT_LABELS } from "../utils/rampageRules";
 const time = (ms) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
 function RollEntry({ entry }) {
-  const natural = entry.natural === 20 ? "max" : entry.natural === 1 ? "min" : "";
+  const natural = dieTone({ sides: 20, value: entry.natural });
   return (
     <div className={`feed-roll ${natural ? `feed-roll--${natural}` : ""}`}>
       <span>
@@ -89,7 +90,9 @@ export default function SessionFeed({ sessionId, feed, username, sheet, stats, i
         }}
       >
         {feed.length === 0 && <li className="muted">As mensagens e rolagens da mesa aparecem aqui.</li>}
-        {feed.map((entry) => (
+        {feed.map((entry) => entry.kind === "event" ? (
+          <li key={entry.id} className="feed-item feed-event">{entry.text}</li>
+        ) : (
           <li key={entry.id} className={`feed-item ${entry.roller === username ? "feed-item--mine" : ""}`}>
             <div className="feed-meta">
               <b>{entry.characterName || entry.roller}</b>

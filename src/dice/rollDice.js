@@ -1,4 +1,5 @@
 import { parseFormula, rollFormula } from "../utils/dice";
+import { flashScreen } from "./rollFx";
 import { toast } from "../ui/feedback";
 
 export const DICE_MODES = [
@@ -10,6 +11,8 @@ const KEY = "diceMode";
 const SOLIDS = [4, 6, 8, 10, 12, 20, 100];
 /** Acima disto a física pesa em celulares; a rolagem usa a animação leve. */
 const MAX_3D = 10;
+/** Tempo que os números da animação leve giram antes de parar. */
+export const TUMBLE_MS = 520;
 
 export function getDiceMode() {
   const saved = localStorage.getItem(KEY);
@@ -49,6 +52,7 @@ export async function rollDice(formula, resolve, { forced } = {}) {
       const queue = [...values];
       const roll = rollFormula(formula, resolve, () => queue.shift());
       await play(roll.dice);
+      flashScreen(roll.dice);
       return { ...roll, animation: "none" };
     } catch (err) {
       console.error("Dados 3D indisponíveis:", err);
@@ -57,5 +61,8 @@ export async function rollDice(formula, resolve, { forced } = {}) {
     }
   }
   const roll = rollFormula(formula, resolve, forced ? () => forced : undefined);
-  return { ...roll, animation: getDiceMode() === "instant" ? "none" : "light" };
+  const animation = getDiceMode() === "instant" ? "none" : "light";
+  if (animation === "light") setTimeout(() => flashScreen(roll.dice), TUMBLE_MS);
+  else flashScreen(roll.dice);
+  return { ...roll, animation };
 }

@@ -378,6 +378,8 @@ export async function updateToken(sessionId, tokenId, data) {
   if (data.characterName !== undefined) update.characterName = String(data.characterName);
   if (data.hp !== undefined) update.hp = Math.max(0, Number(data.hp) || 0);
   if (data.maxHp !== undefined) update.maxHp = Math.max(0, Number(data.maxHp) || 0);
+  if (data.effects !== undefined) update.effects = data.effects;
+  if (data.conditions !== undefined) update.conditions = data.conditions;
   if (data.width !== undefined) update.width = Math.max(1, Number(data.width) || 1);
   if (data.height !== undefined) update.height = Math.max(1, Number(data.height) || 1);
   if (Object.keys(update).length === 0) return;
