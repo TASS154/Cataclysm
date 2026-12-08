@@ -5,7 +5,7 @@ import { hasUnreadChangelog } from "../data/changelogData";
 import { isLocalBackend } from "../config/firebase";
 import { checkLogin, createAccount, rememberLogin } from "../services/authService";
 import { confirmDialog } from "../ui/feedback";
-import { listSystems, setActiveSystem, system } from "../systems";
+import { hasLore, listSystems, setActiveSystem, system } from "../systems";
 
 export default function LoginPage({ onLogin }) {
   const [name, setName] = useState("");
@@ -96,7 +96,7 @@ export default function LoginPage({ onLogin }) {
         </form>
         <nav className="login-links">
           <Link to="/regras">Regras</Link>
-          <Link to="/lore">Lore</Link>
+          {hasLore && <Link to="/lore">Lore</Link>}
           <button type="button" onClick={() => setChangelogOpen(true)}>
             Novidades{unread && <span className="login-dot" aria-label="novas" />}
           </button>

@@ -12,7 +12,7 @@ import { createSession } from "../services/sessionService";
 import { isMestreAccount } from "../utils/mestreAccount";
 import { RESOURCES, resourceMax } from "../utils/rampageRules";
 import { getEffectiveStats } from "../utils/sheetModel";
-import { system } from "../systems";
+import { hasLore, system } from "../systems";
 import { notifyError } from "../ui/feedback";
 
 const SAVE_LABEL = { idle: "Salvo automaticamente", saving: "Salvando…", saved: "Salvo", error: "Erro ao salvar" };
@@ -298,9 +298,11 @@ export default function EditorLayout({
           <button type="button" className="menu-item" onClick={() => navigate("/regras")}>
             Regras
           </button>
-          <button type="button" className="menu-item" onClick={() => navigate("/lore")}>
-            Lore
-          </button>
+          {hasLore && (
+            <button type="button" className="menu-item" onClick={() => navigate("/lore")}>
+              Lore
+            </button>
+          )}
           <button type="button" className="menu-item" onClick={() => navigate("/notas")}>
             Notas de perfil
           </button>

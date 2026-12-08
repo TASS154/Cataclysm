@@ -64,6 +64,9 @@ function normalize(pack) {
 /** Pacote ativo, já com campos opcionais preenchidos. */
 export const system = normalize(PACKS[readChoice()]);
 
+/** A página de lore só existe quando o pacote traz seções. */
+export const hasLore = system.lore.sections.length > 0;
+
 /** Cores do pacote: viram variáveis CSS que valem para o app inteiro. */
 export function applySystemTheme(root = document.documentElement) {
   if (system.theme.accent) root.style.setProperty("--accent", system.theme.accent);

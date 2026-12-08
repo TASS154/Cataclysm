@@ -23,7 +23,7 @@ import {
   undoLastLevelUp,
 } from "./utils/rampageRules";
 import { buildExportPayload, normalizeAbilities, normalizeTraits } from "./utils/sheetIO";
-import { system } from "./systems";
+import { hasLore, system } from "./systems";
 import "./RPGPlayerEditor.css";
 import "./components/LevelUpRitual.css";
 import "./styles/app.css";
@@ -258,7 +258,7 @@ export default function App() {
         <Suspense fallback={loading}>
           <Routes>
             <Route path="/regras" element={<RulesPage />} />
-            <Route path="/lore" element={<LorePage />} />
+            {hasLore && <Route path="/lore" element={<LorePage />} />}
             <Route path="*" element={<LoginPage onLogin={setUsername} />} />
           </Routes>
         </Suspense>
@@ -293,7 +293,7 @@ export default function App() {
       <Suspense fallback={loading}>
         <Routes>
           <Route path="/regras" element={<RulesPage />} />
-          <Route path="/lore" element={<LorePage />} />
+          {hasLore && <Route path="/lore" element={<LorePage />} />}
           <Route path="/notas" element={<NotesPage />} />
           <Route path="/biblioteca" element={<GmLibraryPage />} />
           <Route path="/" element={<EditorLayout sessionId={null} {...layoutProps} />} />

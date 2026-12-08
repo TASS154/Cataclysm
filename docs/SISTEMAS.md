@@ -7,7 +7,7 @@ src/systems/
   index.js          registro: lista os pacotes e escolhe o ativo
   cataclysm/        pacote original (universo Rampage)
     index.js        nome, títulos e ligação com os arquivos abaixo
-    lore.js         seções da lore
+    lore.js         lore de apoio do mestre (não aparece no app)
     rules.js        seções das regras e termos destacados
     sheet.js        ficha: atributos, recursos (barras) e valores derivados
   exemplo/          pacote mínimo para copiar
@@ -50,7 +50,7 @@ export default {
     },
     isAirBreak: (total) => false, // regra do Cataclysm: avisa o mestre quando devolve true
   },
-  lore: {
+  lore: {                        // opcional: sem seções, a página e os botões de Lore somem
     title: "Lore",               // título da página /lore (padrão: "Lore")
     subtitle: "",                // texto abaixo do título
     sections: [
