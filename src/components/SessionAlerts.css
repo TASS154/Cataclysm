@@ -44,3 +44,25 @@
 .feed-request li { display: flex; justify-content: space-between; gap: 8px; }
 .feed-request .is-pass { color: var(--accent-emerald); }
 .feed-request .is-fail { color: var(--danger); }
+
+.session-alerts--rec { top: auto; bottom: calc(76px + env(safe-area-inset-bottom)); }
+.session-rec {
+  position: fixed;
+  left: 50%;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  z-index: 1140;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--panel);
+  font-size: 14px;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  transform: translateX(-50%);
+}
+.session-rec i { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.session-rec--on i { background: var(--danger); animation: breathe 0.9s ease-in-out infinite alternate; }
+@media (max-width: 980px) { .session-rec { bottom: calc(68px + env(safe-area-inset-bottom)); } }

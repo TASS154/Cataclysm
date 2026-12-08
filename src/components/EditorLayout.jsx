@@ -7,6 +7,7 @@ import MapView from "./MapView";
 import SessionAlerts from "./SessionAlerts";
 import SessionFeed from "./SessionFeed";
 import SessionMedia from "./SessionMedia";
+import SessionRecorder from "./SessionRecorder";
 import VitalsStrip, { VitalBar } from "./VitalsStrip";
 import { useSessionFeed } from "../hooks/useSessionFeed";
 import { useSessionPresence } from "../hooks/useSessionPresence";
@@ -315,6 +316,14 @@ export default function EditorLayout({
           username={username}
           feed={feed}
           onRollRequest={rollRequest}
+        />
+      )}
+      {sessionId && (
+        <SessionRecorder
+          sessionId={sessionId}
+          session={session}
+          username={username}
+          name={isGM ? "Mestre" : hasSheet ? `${sheet.name} (${username})` : username}
         />
       )}
       <aside className="shell-panel shell-menu">

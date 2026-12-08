@@ -16,6 +16,7 @@ import {
 } from "firebase/firestore";
 import { db } from "../config/firebase";
 import { mergeEntry } from "./campaignService";
+import { deleteRecording } from "./recordingService";
 import { logSessionEvent } from "./sessionRollService";
 import { buildDiary } from "../utils/diary";
 import { normalizeScene, sceneSwitchPatch } from "../utils/scenes";
@@ -138,6 +139,7 @@ export async function deleteSessionFully(sessionId) {
     deleteSubcollection(sessionId, TOKENS_SUBCOLLECTION),
     deleteSubcollection(sessionId, AREAS_SUBCOLLECTION),
     deleteSubcollection(sessionId, ROLLS_SUBCOLLECTION),
+    deleteRecording(sessionId),
   ]);
   await deleteDoc(doc(db, SESSIONS_COLLECTION, sessionId));
 }

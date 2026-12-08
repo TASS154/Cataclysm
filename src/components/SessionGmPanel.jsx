@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import RecordingPanel from "./RecordingPanel";
 import { useGmLibrary } from "../hooks/useGmLibrary";
 import { mergeEntry } from "../services/campaignService";
 import { TRACK_MODES, availableMedia, startTrack } from "../utils/scenes";
@@ -486,6 +487,8 @@ export default function SessionGmPanel({
               {sessionRolls.length === 0 && <li className="muted small">Nenhuma rolagem ainda nesta sessão.</li>}
             </ul>
           </section>
+
+          <RecordingPanel session={session} />
 
           <section className="session-gm-block">
             <h4>Lembretes</h4>
