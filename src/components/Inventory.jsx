@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import AutoTextarea from "../ui/AutoTextarea";
+import DiceChips from "./DiceChips";
 import "./Inventory.css";
 
 const DEFAULT_EQUIPMENT = {
@@ -338,6 +339,7 @@ export default function Inventory({
                 value={w.notes || ""}
                 onChange={(e) => updateEquipItem("weapons", w.id, { notes: e.target.value })}
               />
+              <DiceChips text={w.notes} title={w.name} />
               <div className="equipment-item-actions">
                 <label className="equip-check">
                   <input
@@ -377,6 +379,7 @@ export default function Inventory({
                 value={c.notes || ""}
                 onChange={(e) => updateEquipItem("carried", c.id, { notes: e.target.value })}
               />
+              <DiceChips text={c.notes} title={c.name} />
               <div className="equipment-item-actions">
                 <label className="equip-check">
                   <input

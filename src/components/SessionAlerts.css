@@ -1,0 +1,46 @@
+.session-alerts {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  z-index: 1150;
+  display: grid;
+  gap: 8px;
+  width: min(480px, calc(100vw - 24px));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.session-alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--accent);
+  background: var(--panel);
+  color: var(--text-primary);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+  animation: rise 0.3s var(--spring);
+}
+.session-alert > span { flex: 1; min-width: 0; }
+.session-alert small { display: block; color: var(--text-secondary); }
+.session-alert button { flex-shrink: 0; }
+.session-alert--pause { border-color: #fbbf24; flex-wrap: wrap; }
+.session-alert--pause > span { flex-basis: 100%; }
+.session-alert--turn { justify-content: center; border-color: #fbbf24; background: #fbbf24; color: #1a1304; font-size: 20px; }
+
+.check-list { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; }
+.check-list legend { margin-bottom: 4px; padding: 0; font-size: 14px; color: var(--text-secondary); }
+.check-list label, .check-line { display: flex; align-items: center; gap: 8px; }
+.check-list input, .check-line input { width: 18px; height: 18px; accent-color: var(--accent); flex-shrink: 0; }
+.check-list small { color: var(--muted); }
+
+.dice-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.stat-roll { padding: 2px 6px; border-radius: 6px; }
+.stat-roll:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
+.feed-request { margin-top: 2px; padding: 8px 12px; border-radius: 10px; border: 1px dashed var(--accent); }
+.feed-request ul { list-style: none; margin: 6px 0 0; padding: 0; font-size: 14px; }
+.feed-request li { display: flex; justify-content: space-between; gap: 8px; }
+.feed-request .is-pass { color: var(--accent-emerald); }
+.feed-request .is-fail { color: var(--danger); }

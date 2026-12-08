@@ -4,14 +4,18 @@ import CharacterSheet from "./CharacterSheet";
 import DiceRoller from "./DiceRoller";
 import ErrorBoundary from "./ErrorBoundary";
 import MapView from "./MapView";
+import SessionAlerts from "./SessionAlerts";
 import SessionFeed from "./SessionFeed";
 import VitalsStrip, { VitalBar } from "./VitalsStrip";
 import { useSessionFeed } from "../hooks/useSessionFeed";
 import { useSessionPresence } from "../hooks/useSessionPresence";
+import { requestPause } from "../services/pauseRequest";
 import { createSession } from "../services/sessionService";
 import { isMestreAccount } from "../utils/mestreAccount";
-import { RESOURCES, resourceMax } from "../utils/rampageRules";
-import { getEffectiveStats } from "../utils/sheetModel";
+import { RESOURCES, STAT_LABELS, resourceMax } from "../utils/rampageRules";
+import { buildUpdatedSheet, getEffectiveStats } from "../utils/sheetModel";
+import { attributeResolver } from "../utils/dice";
+import { RollContext } from "../context/RollContext";
 import { hasLore, system } from "../systems";
 import { notifyError, toast } from "../ui/feedback";
 
@@ -211,6 +215,26 @@ export default function EditorLayout({
     });
     return true;
   };
+  const rollCheck = async (options) => {
+    const roll = await diceRef.current.rollCheck(options);
+    if (roll && !diceVisible) toast(`${roll.label}: ${roll.total}`, "success");
+  };
+  const rollFromSheet = {
+    resolve: attributeResolver(effectiveStats, STAT_LABELS),
+    rollText: rollAbility,
+    rollAttribute: (key) => rollCheck({ attributeKey: key }),
+  };
+  const rollRequest = (request) => {
+    const wanted = characters.find((c) => c.id === request.characters?.[username]);
+    return rollCheck({
+      attributeKey: request.attribute,
+      rollMode: request.mode,
+      title: request.title,
+      who: wanted && wanted.id !== sheet.id ? buildUpdatedSheet(wanted) : sheet,
+      requestId: request.id,
+      gmOnly: request.secret,
+    });
+  };
 
   const quickSession = async () => {
     setCreatingSession(true);
@@ -266,6 +290,16 @@ export default function EditorLayout({
 
   return (
     <div className={`shell ${content === "map" ? "shell--map" : ""}`} data-mobile={mobile}>
+      {sessionId && (
+        <SessionAlerts
+          sessionId={sessionId}
+          session={session}
+          isGM={isGM}
+          username={username}
+          feed={feed}
+          onRollRequest={rollRequest}
+        />
+      )}
       <aside className="shell-panel shell-menu">
         <div className="brand">
           <div>
@@ -286,9 +320,16 @@ export default function EditorLayout({
         <section>
           <h2>Sessão</h2>
           {sessionId ? (
-            <button type="button" className="menu-item" onClick={leaveSession}>
-              Sair da sessão
-            </button>
+            <>
+              {!isGM && (
+                <button type="button" className="menu-item" onClick={() => requestPause(sessionId)}>
+                  Pedir pausa (anônimo)
+                </button>
+              )}
+              <button type="button" className="menu-item" onClick={leaveSession}>
+                Sair da sessão
+              </button>
+            </>
           ) : (
             <button type="button" className="menu-item" onClick={() => navigate("/join")}>
               Sessões abertas
@@ -366,19 +407,21 @@ export default function EditorLayout({
         {content === "sheet" && hasSheet && (
           <div className="view-enter" key={sheet.id}>
             <SheetHeader store={store} onRequestLevelUp={onRequestLevelUp} onRequestRest={onRequestRest} />
-            <CharacterSheet
-              sheet={sheet}
-              effectiveStats={effectiveStats}
-              onUpdateSheet={setSheet}
-              onSave={() => saveSheet()}
-              username={username}
-              characterId={sheet.id}
-              onRequestRest={onRequestRest}
-              onRollAbility={rollAbility}
-              onActivateFocus={onActivateFocus}
-              onConvertFocus={onConvertFocus}
-              onUndoLevelUp={onUndoLevelUp}
-            />
+            <RollContext value={rollFromSheet}>
+              <CharacterSheet
+                sheet={sheet}
+                effectiveStats={effectiveStats}
+                onUpdateSheet={setSheet}
+                onSave={() => saveSheet()}
+                username={username}
+                characterId={sheet.id}
+                onRequestRest={onRequestRest}
+                onRollAbility={rollAbility}
+                onActivateFocus={onActivateFocus}
+                onConvertFocus={onConvertFocus}
+                onUndoLevelUp={onUndoLevelUp}
+              />
+            </RollContext>
           </div>
         )}
         {content === "sheet" && !hasSheet && !loading && characters.length === 0 && (

@@ -27,6 +27,30 @@ function RollEntry({ entry }) {
   );
 }
 
+function RequestEntry({ entry, feed, isGM }) {
+  return (
+    <div className="feed-request">
+      <strong>{entry.title}</strong>
+      {isGM && entry.dc > 0 && <small className="muted"> · dificuldade {entry.dc}</small>}
+      <ul>
+        {(entry.targets || []).map((name) => {
+          const answer = feed.find((r) => r.requestId === entry.id && r.roller === name);
+          const verdict = isGM && entry.dc > 0 && answer ? (answer.total >= entry.dc ? "is-pass" : "is-fail") : "";
+          return (
+            <li key={name}>
+              <span>{answer?.characterName || name}</span>
+              <b className={verdict}>
+                {answer ? answer.total : "…"}
+                {verdict === "is-pass" ? " passou" : verdict === "is-fail" ? " falhou" : ""}
+              </b>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 /** Conversa e rolagens da sessão. "/r 2d6+3" rola direto pelo chat. */
 export default function SessionFeed({ sessionId, feed, username, sheet, stats, isGM, visible }) {
   const [text, setText] = useState("");
@@ -99,7 +123,9 @@ export default function SessionFeed({ sessionId, feed, username, sheet, stats, i
               {entry.visibility === "gm" && <em>secreta</em>}
               <time>{time(entry.timestamp)}</time>
             </div>
-            {entry.kind === "chat" ? <p>{entry.text}</p> : <RollEntry entry={entry} />}
+            {entry.kind === "chat" && <p>{entry.text}</p>}
+            {entry.kind === "request" && <RequestEntry entry={entry} feed={feed} isGM={isGM} />}
+            {entry.kind !== "chat" && entry.kind !== "request" && <RollEntry entry={entry} />}
           </li>
         ))}
       </ol>

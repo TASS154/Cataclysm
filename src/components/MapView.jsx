@@ -17,6 +17,7 @@ import {
   deleteArea,
   updateFogCells,
   endSession,
+  onlineNames,
 } from "../services/sessionService";
 import NotesPanel from "./NotesPanel";
 import SessionGmPanel, { SessionHandoutOverlay, SessionPublicReminder } from "./SessionGmPanel";
@@ -37,6 +38,8 @@ import {
 } from "../utils/userPersonalizations";
 import MapToken from "./MapToken";
 import TokenMenu from "./TokenMenu";
+import AskTestDialog from "./AskTestDialog";
+import { requestPause } from "../services/pauseRequest";
 import { isNpcToken } from "../services/combatActions";
 import { useMapViewport } from "../hooks/useMapViewport";
 import { subscribeCharacterSheet } from "../services/characterPatchService";
@@ -104,6 +107,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
   const [fogDraft, setFogDraft] = useState(null); // { add: bool, cells: Map } enquanto pinta
   const [sheets, setSheets] = useState({});
   const [ping, setPing] = useState(null);
+  const [askingTest, setAskingTest] = useState(null); // jogadores já marcados, ou null com o diálogo fechado
   const areaGeomRef = useRef(null);
   const coneDraftRef = useRef(null);
   const mapRef = useRef(null);
@@ -814,6 +818,12 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
 
   const roundTracker = normalizeRoundTracker(session.roundTracker);
   const currentTurnPlayer = getCurrentParticipant(roundTracker);
+  const players = [...new Set([...tokens.map((t) => t.ownerUsername), ...onlineNames(session)])]
+    .filter((name) => name && name !== session.gmUsername)
+    .map((name) => {
+      const token = visibleTokens.find((t) => t.ownerUsername === name) || tokens.find((t) => t.ownerUsername === name);
+      return { username: name, name: token?.characterName || name, characterId: token?.characterId };
+    });
   const menuToken = tokens.find((t) => t.id === tokenMenu.tokenId);
   const isMyTurn =
     !isGM &&
@@ -1087,6 +1097,23 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
           onClose={closeTokenMenu}
           onDuplicate={() => duplicateToken(menuToken)}
           onRemove={() => handleRemoveToken(menuToken.id)}
+          onAskTest={
+            isGM && menuToken.ownerUsername !== username
+              ? () => {
+                  setAskingTest([menuToken.ownerUsername]);
+                  closeTokenMenu();
+                }
+              : undefined
+          }
+        />
+      )}
+      {askingTest && (
+        <AskTestDialog
+          sessionId={sessionId}
+          username={username}
+          players={players}
+          preselected={askingTest}
+          onClose={() => setAskingTest(null)}
         />
       )}
       {showNotesOverlay && (
@@ -1130,6 +1157,15 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
           tokens={visibleTokens}
           onSessionUpdate={setSession}
         />
+        {isGM ? (
+          <button type="button" className="btn-outline" onClick={() => setAskingTest([])}>
+            Pedir teste
+          </button>
+        ) : (
+          <button type="button" className="btn-outline" onClick={() => requestPause(sessionId)} title="Avisa só o mestre, sem o seu nome">
+            Pedir pausa
+          </button>
+        )}
         <button type="button" className="btn-outline" onClick={copyInvite} title={`Código: ${sessionId}`}>
           Copiar convite
         </button>

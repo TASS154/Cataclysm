@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findDice, rollFormula, parseFormula, attributeResolver, rollDie } from "../src/utils/dice.js";
+import { findDice, listDice, rollFormula, parseFormula, attributeResolver, rollDie } from "../src/utils/dice.js";
 
 const sequence = (...values) => () => values.shift();
 
@@ -56,4 +56,11 @@ test("acha o dado no texto livre das habilidades", () => {
     "pressão contínua / debuff": "",
   };
   for (const [text, expected] of Object.entries(cases)) assert.equal(findDice(text, resolve), expected, text);
+});
+
+test("lista todas as rolagens citadas num texto", () => {
+  const resolve = attributeResolver({ fis: 4 }, { fis: "FIS" });
+  assert.deepEqual(listDice("Causa 2d6+FIS, e mais 1d4 se cair. Repete 1d4.", resolve), ["2d6+FIS", "1d4"]);
+  assert.deepEqual(listDice("Sem dado nenhum, só d0 e texto", resolve), []);
+  assert.deepEqual(listDice(undefined, resolve), []);
 });

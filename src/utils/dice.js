@@ -91,23 +91,41 @@ export function rollFormula(input, resolve, roller = rollDie) {
 const FIRST_DICE = /(?:^|[^a-zà-ú0-9])(\d*d(?:\d+|%)(?:k[hl]\d*)?)(?![a-zà-ú0-9])/i;
 const NEXT_TERM = /^\s*([+-])\s*(\d*d(?:\d+|%)(?:k[hl]\d*)?|\d+|[a-zà-ú_][a-zà-ú_0-9]*)(?![a-zà-ú0-9])/i;
 
+/** Próxima rolagem de um texto livre e o que sobra depois dela, ou null. */
+function nextDice(source, resolve) {
+  const valid = (formula) => parseFormula(formula, resolve).terms?.some((t) => t.type === "dice");
+  const first = FIRST_DICE.exec(source);
+  if (!first) return null;
+  let formula = first[1];
+  let rest = source.slice(first.index + first[0].length);
+  if (!valid(formula)) return { formula: "", rest };
+  for (let m = NEXT_TERM.exec(rest); m && valid(formula + m[1] + m[2]); m = NEXT_TERM.exec(rest)) {
+    formula += m[1] + m[2];
+    rest = rest.slice(m[0].length);
+  }
+  return { formula, rest };
+}
+
 /**
  * Acha a rolagem num texto livre: "4d8 + sangramento" → "4d8"; "4d10 + Inata de dano" → "4d10+Inata".
  * Devolve "" quando não há dado para rolar.
  */
 export function findDice(text, resolve) {
   const source = String(text || "").trim();
-  const valid = (formula) => parseFormula(formula, resolve).terms?.some((t) => t.type === "dice");
-  if (valid(source)) return source.replace(/\s+/g, "");
-  const first = FIRST_DICE.exec(source);
-  if (!first || !valid(first[1])) return "";
-  let formula = first[1];
-  let rest = source.slice(first.index + first[0].length);
-  for (let m = NEXT_TERM.exec(rest); m && valid(formula + m[1] + m[2]); m = NEXT_TERM.exec(rest)) {
-    formula += m[1] + m[2];
-    rest = rest.slice(m[0].length);
+  // Uma fórmula inteira pode começar por atributo ou número, como "FIS+1d6".
+  if (parseFormula(source, resolve).terms?.some((t) => t.type === "dice")) return source.replace(/\s+/g, "");
+  return nextDice(source, resolve)?.formula || "";
+}
+
+/** Todas as rolagens citadas num texto, sem repetir. */
+export function listDice(text, resolve, max = 6) {
+  const found = new Set();
+  let next = nextDice(String(text || ""), resolve);
+  while (next && found.size < max) {
+    if (next.formula) found.add(next.formula);
+    next = nextDice(next.rest, resolve);
   }
-  return formula;
+  return [...found];
 }
 
 /** Procura atributo por chave ou rótulo, sem diferenciar maiúsculas. */

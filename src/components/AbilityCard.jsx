@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { canSpendResource } from "../utils/rampageRules";
 import AutoTextarea from "../ui/AutoTextarea";
+import DiceChips from "./DiceChips";
 import "./AbilityCard.css";
 
 const MAGIC_FIELDS = [
@@ -136,6 +137,7 @@ export default function AbilityCard({
                 onBlur={onSave}
               />
             </div>
+            <DiceChips text={`${ability.description || ""}\n${ability.effect || ""}`} title={ability.title} />
             <div className="ability-controls-bottom">
               <select
                 value={ability.type}

@@ -21,7 +21,13 @@ export function useSessionFeed(sessionId, username) {
 
   const isGM = !!session && session.gmUsername === username;
   const feed = useMemo(
-    () => entries.filter((e) => e.visibility !== "gm" || isGM || e.roller === username).reverse(),
+    () =>
+      entries
+        .filter((e) => {
+          if (isGM || e.roller === username) return true;
+          return e.visibility === "targets" ? e.targets?.includes(username) : e.visibility !== "gm";
+        })
+        .reverse(),
     [entries, isGM, username]
   );
   return { session, isGM, feed };

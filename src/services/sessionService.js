@@ -271,6 +271,18 @@ export async function endSession(sessionId) {
   await deleteSessionFully(sessionId);
 }
 
+/** Campos gravados como vieram. */
+const PLAIN_FIELDS = [
+  "mapSequence",
+  "selectedImageIds",
+  "selectedSoundIds",
+  "roundTracker",
+  "lastAirBreak",
+  "lastPing",
+  "pauseRequest",
+  "paused",
+];
+
 /**
  * Atualiza campos da sessão (mestre).
  */
@@ -282,12 +294,9 @@ export async function updateSession(sessionId, data) {
   if (data.name !== undefined) update.name = data.name;
   if (data.backgroundImageUrl !== undefined) update.backgroundImageUrl = data.backgroundImageUrl;
   if (data.currentMapIndex !== undefined) update.currentMapIndex = Number(data.currentMapIndex);
-  if (data.mapSequence !== undefined) update.mapSequence = data.mapSequence;
-  if (data.selectedImageIds !== undefined) update.selectedImageIds = data.selectedImageIds;
-  if (data.selectedSoundIds !== undefined) update.selectedSoundIds = data.selectedSoundIds;
-  if (data.roundTracker !== undefined) update.roundTracker = data.roundTracker;
-  if (data.lastAirBreak !== undefined) update.lastAirBreak = data.lastAirBreak;
-  if (data.lastPing !== undefined) update.lastPing = data.lastPing;
+  PLAIN_FIELDS.forEach((key) => {
+    if (data[key] !== undefined) update[key] = data[key];
+  });
   if (Object.keys(update).length === 0) return;
   await updateDoc(sessionRef, update);
 }

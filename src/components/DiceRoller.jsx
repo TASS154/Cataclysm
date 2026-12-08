@@ -6,6 +6,7 @@ import { getRollHistory, saveRollToHistory } from "../services/rollHistoryServic
 import { saveSessionRoll } from "../services/sessionRollService";
 import { updateSession } from "../services/sessionService";
 import { ALL_STATS, STAT_LABELS, critEffect, isAirBreak, tipText } from "../utils/rampageRules";
+import { getEffectiveStats } from "../utils/sheetModel";
 import { notifyError, toast } from "../ui/feedback";
 import { system } from "../systems";
 import "./DiceRoller.css";
@@ -106,15 +107,15 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
   const isSingleD20 = type === "d20" && Number(count) === 1;
   const modifier = (attribute === "puro" ? 0 : Number(stats[attribute]) || 0) + (Number(manualMod) || 0);
 
-  const notifyAirBreak = (roll) => {
+  const notifyAirBreak = (roll, who) => {
     // Air Break: avisa só o mestre da sessão (não o jogador)
     if (!sessionId || roll.natural === null || !isAirBreak(roll.total)) return;
     updateSession(sessionId, {
       lastAirBreak: {
         at: Date.now(),
         roller: username || "?",
-        characterName: sheet?.name || username || "?",
-        characterId: sheet?.id || null,
+        characterName: who?.name || username || "?",
+        characterId: who?.id || null,
         ownerUsername: username || null,
         d20: roll.natural,
         total: roll.total,
@@ -124,7 +125,7 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
   };
 
   /** Mostra, publica na mesa e guarda no histórico. */
-  const present = (roll, { label, attributeKey = "puro", kind = "roll" } = {}) => {
+  const present = (roll, { label, attributeKey = "puro", kind = "roll", who = sheet, requestId, gmOnly = false } = {}) => {
     setResult({ ...roll, label, id: Date.now() + Math.random() });
     setSettled(roll.animation !== "light");
     clearTimeout(settleTimer.current);
@@ -146,48 +147,62 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
       saveSessionRoll(sessionId, {
         ...payload,
         roller: username,
-        characterId: sheet?.id || null,
-        characterName: sheet?.id ? sheet.name : username,
-        visibility: secret ? "gm" : "all",
+        characterId: who?.id || null,
+        characterName: who?.id ? who.name : username,
+        visibility: secret || gmOnly ? "gm" : "all",
+        ...(requestId ? { requestId } : {}),
       });
     }
-    notifyAirBreak(roll);
+    notifyAirBreak(roll, who);
   };
 
-  const rollSelected = async () => {
-    if (power && !isSingleD20) {
+  /**
+   * Rola dados com um atributo somado. Um d20 sozinho aceita vantagem e gasta a Inspiração ou Certeza ativa.
+   * `who` é a ficha que rola, quando não é a que está aberta.
+   */
+  const rollCheck = async ({ dieType = "d20", amount = 1, rollMode = "normal", attributeKey = "puro", bonus = 0, title, who = sheet, ...extra }) => {
+    const single = dieType === "d20" && Number(amount) === 1;
+    const own = who?.id === sheet?.id;
+    const activePower = own ? power : null;
+    if (activePower && !single) {
       notifyError("Inspiração e Certeza valem para um único d20.");
-      return;
+      return null;
     }
-    const certain = power === "certainty";
-    const picked = certain ? "normal" : power === "inspiration" ? "advantage" : isSingleD20 ? mode : "normal";
+    const certain = activePower === "certainty";
+    const picked = certain || !single ? "normal" : activePower === "inspiration" ? "advantage" : rollMode;
     const dice =
       picked === "advantage"
         ? "2d20kh1"
         : picked === "disadvantage"
           ? "2d20kl1"
-          : `${Math.max(1, Math.min(MAX_DICE, Math.floor(Number(count)) || 1))}${type}`;
-    const name =
-      certain || power === "inspiration"
-        ? certain
-          ? "Certeza"
-          : "Inspiração"
+          : `${Math.max(1, Math.min(MAX_DICE, Math.floor(Number(amount)) || 1))}${dieType}`;
+    const name = certain
+      ? "Certeza"
+      : activePower === "inspiration"
+        ? "Inspiração"
         : picked === "normal"
           ? dice
           : MODES.find((m) => m.id === picked).label;
-    const attrText = attribute === "puro" ? "" : ` + ${STAT_LABELS[attribute] || attribute}`;
+    const base = own ? stats : getEffectiveStats(who);
+    const mod = (attributeKey === "puro" ? 0 : Number(base[attributeKey]) || 0) + (Number(bonus) || 0);
     const roll = await throwFormula(
-      `${dice}${modifier < 0 ? "-" : "+"}${Math.abs(modifier)}`,
+      `${dice}${mod < 0 ? "-" : "+"}${Math.abs(mod)}`,
       certain ? { forced: CERTAINTY_VALUE } : undefined
     );
-    if (!roll) return;
+    if (!roll) return null;
     if (roll.error) {
       notifyError(roll.error);
-      return;
+      return null;
     }
-    present(roll, { label: name + attrText, attributeKey: attribute });
-    if (power && onCommitSheet) onCommitSheet((s) => ({ ...s, pendingRollPower: null }));
+    const attrText = attributeKey === "puro" ? "" : ` + ${STAT_LABELS[attributeKey] || attributeKey}`;
+    const label = `${title ? `${title}: ` : ""}${name}${attrText}`;
+    present(roll, { label, attributeKey, who, ...extra });
+    if (activePower && onCommitSheet) onCommitSheet((s) => ({ ...s, pendingRollPower: null }));
+    return { ...roll, label };
   };
+
+  const rollSelected = () =>
+    rollCheck({ dieType: type, amount: count, rollMode: mode, attributeKey: attribute, bonus: manualMod });
 
   const rollText = async (text, label = text) => {
     const roll = await throwFormula(text);
@@ -197,8 +212,9 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
     return "";
   };
 
-  // Para a ficha rolar o dado de uma habilidade por aqui.
+  // Para a ficha e os pedidos do mestre rolarem por aqui.
   useImperativeHandle(ref, () => ({
+    rollCheck,
     isRolling: () => rollingRef.current,
     roll: async (text, label) => {
       const roll = await throwFormula(text);

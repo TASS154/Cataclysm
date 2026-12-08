@@ -3,6 +3,7 @@ import { notifyError } from "../ui/feedback";
 import Tabs from "./Tabs";
 import AbilityCard from "./AbilityCard";
 import Inventory from "./Inventory";
+import { useRoll } from "../context/RollContext";
 import { attributeResolver, findDice } from "../utils/dice";
 import { blobToCompressedDataUrl } from "../utils/imageCompress";
 import {
@@ -70,6 +71,7 @@ export default function CharacterSheet({
   onConvertFocus,
   onUndoLevelUp,
 }) {
+  const roll = useRoll();
   const effectiveStats = effectiveStatsProp || sheet.stats || {};
   const [activeTab, setActiveTab] = useState(() => {
     return localStorage.getItem(`activeTab-${characterId}`) || "attributes";
@@ -1000,7 +1002,15 @@ export default function CharacterSheet({
                   const modDelta = effVal - baseVal;
                   return (
                     <div key={k} className="stat-cell">
-                      <div className="stat-key">{STAT_LABELS[k] || k.toUpperCase()}</div>
+                      <button
+                        type="button"
+                        className="stat-key stat-roll"
+                        title={`Rolar 1d20 + ${STAT_LABELS[k] || k}`}
+                        aria-label={`Rolar teste de ${STAT_LABELS[k] || k}`}
+                        onClick={() => roll.rollAttribute(k)}
+                      >
+                        🎲 {STAT_LABELS[k] || k.toUpperCase()}
+                      </button>
                       <input
                         className="stat-input"
                         value={v === 0 || v ? v : ""}
