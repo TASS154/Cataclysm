@@ -26,19 +26,14 @@ export function hasLegacyStats(stats = {}) {
   return SHEET.migrateLegacyStats(stats) !== null;
 }
 
-/** Converte atributos de formatos antigos (definido pelo pacote) e preenche os que faltam com 0. */
+/**
+ * Converte atributos de formatos antigos (definido pelo pacote) e preenche os que faltam com 0.
+ * As chaves que este sistema não conhece são mantidas: podem ser de uma versão antiga ou de
+ * outro sistema, e `stats` é gravado inteiro.
+ */
 export function migrateStats(stats = {}) {
-  const legacy = SHEET.migrateLegacyStats(stats);
-  if (legacy) return { ...EMPTY_STATS, ...legacy };
-  return { ...EMPTY_STATS, ...pickKnownStats(stats) };
-}
-
-function pickKnownStats(stats) {
-  const out = {};
-  for (const k of ALL_STATS) {
-    if (stats[k] !== undefined) out[k] = Number(stats[k]) || 0;
-  }
-  return out;
+  const known = SHEET.migrateLegacyStats(stats) || stats;
+  return { ...stats, ...Object.fromEntries(ALL_STATS.map((k) => [k, Number(known[k]) || 0])) };
 }
 
 export function floor(n) {

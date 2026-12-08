@@ -16,18 +16,19 @@ export const sheet = {
   ],
 
   /**
-   * Fichas antigas usavam FOR/CON/INT/SAB. Retorna os atributos novos
+   * Fichas antigas usavam FOR/CON/INT/SAB (as primeiras, str/dex/wis/cha). Retorna os atributos novos
    * ou null quando a ficha não é do formato antigo.
    */
   migrateLegacyStats(stats = {}) {
-    const old = ["for", "con", "int", "sab"];
+    const old = ["for", "con", "int", "sab", "str", "wis"];
     if (!old.some((k) => stats[k] !== undefined && stats[k] !== null)) return null;
-    const n = (k) => Number(stats[k]) || 0;
+    // Primeira chave que existir na ficha.
+    const n = (...keys) => Number(stats[keys.find((k) => stats[k] != null)]) || 0;
     return {
-      fis: stats.fis !== undefined ? n("fis") : Math.ceil((n("for") + n("con")) / 2),
-      des: n("des"),
-      men: stats.men !== undefined ? n("men") : Math.ceil((n("int") + n("sab")) / 2),
-      car: n("car"),
+      fis: stats.fis !== undefined ? n("fis") : Math.ceil((n("for", "str") + n("con")) / 2),
+      des: n("des", "dex"),
+      men: stats.men !== undefined ? n("men") : Math.ceil((n("int") + n("sab", "wis")) / 2),
+      car: n("car", "cha"),
       inata: n("inata"),
       arteDivina: n("arteDivina"),
       magica: n("magica"),

@@ -101,7 +101,10 @@ export function buildUpdatedSheet(found) {
     overheat: normalizeOverheat(found),
     characterInfo: found.characterInfo || emptySheet.characterInfo,
     coins: found.coins || { gold: 0, silver: 0 },
-    inventory: found.inventory || [],
+    // As primeiras fichas guardavam cada item como texto simples.
+    inventory: (found.inventory || []).map((item) =>
+      typeof item === "string" ? { name: item, quantity: 1, description: "", tags: [] } : item
+    ),
     equipment: {
       ...emptySheet.equipment,
       ...(found.equipment || {}),
