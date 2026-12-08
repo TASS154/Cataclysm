@@ -14,7 +14,23 @@ src/systems/
     index.js
 ```
 
-## Criar o seu sistema
+## Criar pela tela
+
+O mestre abre **Menu › Sistemas de regras › Criar sistema**, escolhe um modelo (Simples, Estilo d20 ou Em branco) e preenche: nome e cores, atributos, barras, valores calculados, tipos de habilidade, subida de nível, textos do d20, condições e página de regras. Não precisa editar arquivos nem publicar o app.
+
+**Contas.** Aceitam `+ - * /`, parênteses, `NIVEL` e as siglas dos atributos, sem diferenciar maiúsculas ou acentos. Funções: `mod(FOR)` (quanto o atributo soma na rolagem), `min(A; B)`, `max(A; B)`, `piso(A)` e `teto(A)`. O resultado é arredondado para baixo. O texto é lido por `src/systems/formula.js` e nunca executado como código.
+
+**Onde fica.** Em `systems/{id}` no Firestore, com `ownerUsername` e `updatedAt`. O navegador guarda uma cópia (`rpgSystemData`) para abrir sem esperar o banco e avisa quando há versão nova. `src/systems/custom.js` transforma esses dados num pacote igual aos descritos abaixo.
+
+**Chaves.** A chave de um atributo ou barra é criada uma vez e não muda quando o nome muda, porque os valores das fichas são salvos por ela.
+
+**Fichas.** Cada ficha nova guarda `systemId`. As que não têm esse campo são do Cataclysm. A lista mostra as fichas do sistema em uso; as demais ficam em "De outros sistemas" e abrem trocando de sistema, para os campos não se misturarem.
+
+**Sessões.** A sessão guarda o sistema do mestre. Quem entra com outro recebe um aviso com o botão "Trocar".
+
+O que só existe em pacotes de código: lore, overheat, regeneração por turno, Air Break, campos de magia e conversão de fichas antigas.
+
+## Criar por código
 
 1. Copie `src/systems/exemplo/` para `src/systems/<seu-id>/`.
 2. Edite o `index.js` (formato abaixo).
@@ -67,6 +83,7 @@ export default {
       { pattern: "Teste de Atributo", type: "rule" },
     ],
   },
+  conditions: [{ id: "queimando", label: "Queimando", icon: "🔥" }], // opcional: condições dos tokens
 };
 ```
 
@@ -116,7 +133,15 @@ sheet: {
   ],
   // opcional: converte atributos de um formato antigo; retorne null se a ficha já está no formato atual
   migrateLegacyStats: (stats) => null,
-  // valores de uma ficha nova (atributos começam em 0)
+  // opcional: quanto o atributo soma na rolagem (padrão: o próprio valor)
+  rollValue: (value) => Math.floor((value - 10) / 2),
+  // tipos de habilidade; resource: chave da barra gasta, ou null
+  // fields (opcional): campos de magia; o dominado pelo personagem custa menos
+  abilityTypes: [{ value: "magia", label: "Magias", resource: "mana" }],
+  // por nível: pontos livres, bônus no atributo inicial, dado de vida (0 = segue defaultMax)
+  // e o atributo em que cada ponto ganho rola mais um dado
+  levelUp: { points: 3, auto: 1, die: 12, hpAttribute: null },
+  // valores de uma ficha nova (atributos começam em `initial`, ou 0)
   newSheet: { level: 1, bars: { hp: 10, maxHp: 10 } },
 }
 ```
@@ -127,6 +152,7 @@ Compatibilidade: as chaves (`key`, `maxKey`) são as mesmas gravadas no Firestor
 
 Já vêm do pacote:
 
+- tipos de habilidade e a barra que gastam, pontos e dado de vida por nível, modificador de rolagem e condições dos tokens;
 - nome do sistema (título da aba, "Novidades do …", texto de importação de fichas);
 - cores de destaque, fórmula de iniciativa, críticos e Air Break;
 - página de regras (título, subtítulo, seções e destaques);
@@ -136,8 +162,7 @@ Já vêm do pacote:
 Ainda estão fixos no código, previstos para as próximas etapas:
 
 - perícias: o app não tem perícias separadas hoje; quando houver, entram em `sheet.skills`;
-- custos de habilidade (tipo inata/magia/arte → barra PE/Éter/Vigor) em `AbilityCard.jsx` e `CharacterSheet.jsx`, e `MAGIC_FIELDS` em `rampageRules.js`;
-- level-up: dados de PV (d12 por nível + ΔFIS), 3 pontos livres, nível 10 de "ficha em campanha" (`rampageRules.js`, `LevelUpRitual.jsx`);
+- nível 10 de "ficha em campanha" no level-up (`rampageRules.js`);
 - ferimentos 25/50/75% e dicas (`woundTier`, `tipText`), e o destaque verde/vermelho do 20 e do 1 natural;
 - foco (Inspiração/Certeza) e as regras de descanso longo em `App.jsx` e `sheetModel.js`;
 - raios do Kaka (`userPersonalizations.js`, gasta PE fixo);

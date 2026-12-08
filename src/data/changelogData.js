@@ -1,7 +1,41 @@
 /** Versão exibida no badge de novidades (login). Incremente a cada release. */
-export const APP_CHANGELOG_VERSION = "3.2.0";
+export const APP_CHANGELOG_VERSION = "3.3.0";
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: "3.3.0",
+    date: "2026-12-08",
+    title: "Campanhas, bestiário, gravador e sistemas próprios",
+    sections: [
+      {
+        heading: "Para todos",
+        items: [
+          "No d20, 2 e 19 acendem uma aura vermelha ou verde em volta do dado; 1 e 20 piscam a tela.",
+          "Clique no nome de um atributo para rolar o teste, ou num dado citado no texto de uma habilidade.",
+          "Aviso com som quando é a sua vez e quando o mestre pede um teste.",
+          "Pedir pausa (anônimo), no menu da sessão: só o mestre é avisado, sem saber quem pediu.",
+          "Campanhas: reveja as imagens já mostradas e o diário que o mestre compartilhar.",
+        ],
+      },
+      {
+        heading: "Para o mestre",
+        items: [
+          "Campanhas guardam sessões, diário automático, tramas e mural. Uma sessão nova pode aproveitar partes de outra.",
+          "Prepare sessões com cenas, fichas, imagens e trilhas, e deixe na gaveta até o dia.",
+          "Bestiário: fichas prontas fora da lista principal.",
+          "Clique num token para aplicar dano, cura, efeitos e condições.",
+          "Peça um teste e escolha quem rola.",
+          "Trilha por cena, com troca suave e opção de repetir.",
+          "Gravação da mesa: cada um aceita e grava do próprio aparelho, e você baixa um MP3 só.",
+          "Sistemas de regras: crie o seu pela tela, com atributos, barras, contas, condições e regras.",
+        ],
+      },
+      {
+        heading: "Correções",
+        items: ["Uma sessão criada há mais de 6 horas podia ser encerrada com gente jogando."],
+      },
+    ],
+  },
   {
     version: "3.2.0",
     date: "2026-12-08",

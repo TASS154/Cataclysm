@@ -37,4 +37,5 @@
 @media (max-width: 860px) {
   .sys-layout { grid-template-columns: minmax(0, 1fr); }
   .sys-preview { position: static; }
+  .sys-field { flex-basis: 120px; }
 }

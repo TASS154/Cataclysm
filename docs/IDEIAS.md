@@ -1,33 +1,29 @@
 # Ideias para RPG online
 
-Propostas ainda não feitas, da que mais ajuda a mesa para a que menos ajuda. Esforço: P (um dia), M (alguns dias), G (semanas).
+## Feitas em 08/12/2026
 
-## Antes de abrir para outros mestres
+| Ideia | Como ficou |
+|---|---|
+| Campanhas | Reúnem sessões, diário, tramas (só do mestre) e mural. Uma sessão nova pode aproveitar cenas, mídia, tokens e áreas de outra. |
+| Criar o sistema pela tela | Menu › Sistemas de regras. Ver [SISTEMAS.md](SISTEMAS.md). |
+| Rolar clicando na ficha | Botão no nome do atributo e nos dados citados nos textos, fora dos campos de edição. |
+| Dano, cura e efeito pelo token | No lugar de "aplicar dano pela conversa": o mestre clica no token e escreve o valor. |
+| Pedir teste | O mestre escolhe quem rola. A dificuldade pode ficar escondida. |
+| Bestiário | Fichas completas engavetadas, fora da lista principal. |
+| Aviso de "sua vez" | Aviso na tela, som curto e vibração. |
+| Condições no token | Lista comum, ou a do sistema de regras. |
+| Diário automático | Resumo ao encerrar a sessão, para o mestre completar e compartilhar. |
+| Gravador da mesa | Cada pessoa aceita e grava do próprio aparelho; o mestre baixa um MP3 só. |
+| Sessões preparadas | No lugar de "marcar a próxima sessão": a sessão fica na gaveta até o dia, e uma já usada pode voltar para lá. |
+| Mural da campanha | As imagens mostradas ficam disponíveis para rever. |
+| Trilha por cena | Troca suave, com repetir, seguir para a próxima ou tocar uma vez. |
+| Pausa anônima | Avisa só o mestre. Só o horário do pedido é salvo. |
 
-1. **Login de verdade (M).** Hoje a senha fica em texto puro no banco e é comparada no navegador. O Firebase Authentication resolve isso e permite regras de acesso no Firestore: cada um mexe só na própria ficha, e o mestre, nas da sua mesa. Rolagens secretas e a vida dos inimigos hoje só ficam escondidas na tela; com as regras, ficam protegidas também no banco.
-2. **Campanhas (M).** A sessão se encerra depois de 6 horas sem ninguém. Uma campanha guardaria jogadores, mapas, notas e o sistema de regras, e cada encontro continuaria de onde parou. O sistema passaria a ser da campanha, e não do navegador.
-3. **Criar o sistema pela tela (G).** Um formulário para nome, cores, atributos e barras, salvo no banco. O mestre não precisaria editar arquivos nem publicar o app.
+## Recusada
 
-## Durante o jogo
+- **Login de verdade.** O app é só do grupo, e a senha serve para ninguém mexer sem querer na ficha do outro. Vale rever se o app for aberto a mesas de fora: hoje, o que fica escondido na tela não está protegido no banco.
 
-4. **Rolar clicando na ficha (P).** Tocar em "DES" rola o teste; tocar no dano de uma habilidade rola o dano.
-5. **Aplicar dano pela conversa (P).** Uma rolagem de dano na Mesa ganha o botão "Aplicar em…", com a lista de tokens.
-6. **Pedir teste (P).** O mestre escolhe "Teste de MEN" e os jogadores recebem um botão para rolar. Os resultados chegam juntos.
-7. **Bestiário do mestre (M).** Guardar inimigos prontos (nome, imagem, vida, ataques) e colocá-los no mapa com um clique.
-8. **Aviso de "sua vez" (P).** Som curto e vibração no celular.
-9. **Condições no token (P).** Ícones de envenenado, caído ou invisível, ligados aos efeitos que já existem.
+## Limites conhecidos
 
-## Entre uma sessão e outra
-
-10. **Diário automático (M).** Ao encerrar, gerar um resumo com rolagens marcantes, quem caiu e os níveis ganhos, para o mestre completar.
-11. **Marcar a próxima sessão (P).** Os jogadores votam em datas dentro da campanha.
-12. **Mural da campanha (M).** Imagens, cartas e pistas já mostradas ficam disponíveis para rever.
-
-## Para dar clima
-
-13. **Trilha por cena (P).** Cada cena do mapa guarda o próprio som e troca junto com ela.
-14. **Segurança na mesa (P).** Um botão anônimo de "pausar a cena", que avisa só o mestre.
-
-## Por onde eu começaria
-
-O item 1, porque os outros dependem de contas confiáveis. Depois os itens 4, 5 e 6: são pequenos, usam o que já existe e aceleram todo combate.
+- **Gravador:** a página precisa ficar aberta e a tela ligada. No celular, um app de chamada pode disputar o microfone com o site. O áudio fica no Firestore até o mestre apagar (cerca de 240 KB por pessoa por minuto).
+- **Sistema de regras:** a escolha vale por navegador. Ao entrar numa sessão que usa outro, o app avisa e troca com um clique.
