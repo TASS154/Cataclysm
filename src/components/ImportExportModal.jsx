@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { notifyError } from "../ui/feedback";
 import {
   SHEET_GROUPS,
   buildExportPayload,
@@ -102,7 +103,7 @@ export default function ImportExportModal({
       downloadJSON(payload, filename);
     } catch (err) {
       console.error(err);
-      alert("Erro ao exportar: " + err.message);
+      notifyError("Erro ao exportar: " + err.message);
     }
   };
 
@@ -116,7 +117,7 @@ export default function ImportExportModal({
       setTimeout(() => setCopyStatus(""), 2000);
     } catch (err) {
       console.error(err);
-      alert("Erro ao copiar: " + (err.message || err));
+      notifyError("Erro ao copiar: " + (err.message || err));
     }
   };
 
@@ -205,7 +206,7 @@ export default function ImportExportModal({
       onClose && onClose();
     } catch (err) {
       console.error(err);
-      alert("Erro ao importar: " + err.message);
+      notifyError("Erro ao importar: " + err.message);
     } finally {
       setImporting(false);
     }

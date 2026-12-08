@@ -293,7 +293,7 @@
   flex-direction: column;
   gap: 6px;
   scrollbar-width: thin;
-  scrollbar-color: rgba(107, 70, 193, 0.35) transparent;
+  scrollbar-color: color-mix(in srgb, var(--accent) 35%, transparent) transparent;
 }
 
 .list-scroll::-webkit-scrollbar {
@@ -305,12 +305,12 @@
 }
 
 .list-scroll::-webkit-scrollbar-thumb {
-  background: rgba(107, 70, 193, 0.35);
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
   border-radius: 4px;
 }
 
 .list-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(107, 70, 193, 0.5);
+  background: color-mix(in srgb, var(--accent) 50%, transparent);
 }
 .muted { color: var(--muted); font-size: 13px; }
 
@@ -333,7 +333,7 @@
 
 .char-item.selected {
   border-color: var(--accent-indigo);
-  background: rgba(109, 40, 217, 0.1);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .char-info { display: flex; flex-direction: column; gap: 2px; }
@@ -452,7 +452,7 @@
 }
 
 .editor-tab.active {
-  background: rgba(109, 40, 217, 0.15);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
   color: var(--text-primary);
 }
 
@@ -507,7 +507,7 @@
 
 .title-input:focus {
   outline: none;
-  box-shadow: 0 0 0 2px rgba(107, 70, 193, 0.25);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
 .level-input label {
@@ -557,7 +557,7 @@ button { cursor: pointer; border: none; }
 
 .btn-primary:hover:not(:disabled) {
   filter: brightness(1.1);
-  box-shadow: 0 4px 12px rgba(109, 40, 217, 0.35);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 .btn-primary:active:not(:disabled) {
@@ -656,8 +656,8 @@ button { cursor: pointer; border: none; }
 }
 
 .panel:focus-within {
-  border-color: rgba(107, 70, 193, 0.25);
-  box-shadow: 0 0 0 1px rgba(107, 70, 193, 0.1);
+  border-color: color-mix(in srgb, var(--accent) 25%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .bars-panel h3,
@@ -743,8 +743,8 @@ button { cursor: pointer; border: none; }
 }
 
 .stat-cell:focus-within {
-  border-color: rgba(107, 70, 193, 0.3);
-  box-shadow: 0 0 0 1px rgba(107, 70, 193, 0.15);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 15%, transparent);
 }
 
 .stat-key {
@@ -949,7 +949,7 @@ textarea.input-login {
 
 .ability-desc:focus {
   border-color: var(--accent-indigo);
-  box-shadow: 0 0 0 1px rgba(107, 70, 193, 0.25);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
 .ability-bottom { display: flex; gap: 8px; margin-top: 8px; }
@@ -968,7 +968,7 @@ textarea.input-login {
 
 .ability-mini:focus {
   border-color: var(--accent-indigo);
-  box-shadow: 0 0 0 1px rgba(107, 70, 193, 0.25);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
 /* Right aside — dados */
@@ -1130,7 +1130,7 @@ textarea.input-login {
 .mobile-sheet-tabs .editor-tab.active {
   color: var(--white);
   border-bottom-color: var(--accent-indigo);
-  background: rgba(107, 70, 193, 0.12);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 .mobile-dice-wrap {
   padding: 0;

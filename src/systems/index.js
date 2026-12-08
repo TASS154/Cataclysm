@@ -56,11 +56,19 @@ function normalize(pack) {
     lore: { title: "Lore", subtitle: "", ...EMPTY, ...pack.lore },
     rules: { title: "Regras", subtitle: "", ...EMPTY, ...pack.rules },
     sheet: normalizeSheetDef(pack.sheet),
+    dice: { initiative: "1d20", criticals: {}, isAirBreak: () => false, ...pack.dice },
+    theme: pack.theme || {},
   };
 }
 
 /** Pacote ativo, já com campos opcionais preenchidos. */
 export const system = normalize(PACKS[readChoice()]);
+
+/** Cores do pacote: viram variáveis CSS que valem para o app inteiro. */
+export function applySystemTheme(root = document.documentElement) {
+  if (system.theme.accent) root.style.setProperty("--accent", system.theme.accent);
+  if (system.theme.accent2) root.style.setProperty("--accent-2", system.theme.accent2);
+}
 
 export function listSystems() {
   return Object.values(PACKS).map(({ id, name, description }) => ({ id, name, description }));

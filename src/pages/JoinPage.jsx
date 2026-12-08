@@ -41,7 +41,13 @@ export default function JoinPage() {
       setError("Digite o código ou cole o link da sessão.");
       return;
     }
-    const data = await getSession(sessionId);
+    let data;
+    try {
+      // Um código com caracteres inválidos faz o Firestore lançar erro.
+      data = await getSession(sessionId);
+    } catch (err) {
+      console.error(err);
+    }
     if (!data) {
       setError("Sessão não encontrada. Verifique o código.");
       return;
@@ -72,6 +78,8 @@ export default function JoinPage() {
         characterName: character.name || "Personagem",
         x: centerX,
         y: centerY,
+        mapIndex: session.currentMapIndex,
+        image: String(character.image || "").startsWith("http") ? character.image : "",
       });
       navigate(`/session/${session.id}`);
     } catch (err) {

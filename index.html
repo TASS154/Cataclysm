@@ -1,10 +1,15 @@
 <!doctype html>
-<html lang="en">
+<html lang="pt-BR" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>meu-projeto</title>
+    <meta name="theme-color" content="#12131c" />
+    <script>
+      // Antes da primeira pintura, para a página não piscar com as cores erradas.
+      if (localStorage.getItem("theme") === "light") document.documentElement.dataset.theme = "light";
+    </script>
+    <title>Cataclysm</title>
   </head>
   <body>
     <div id="root"></div>

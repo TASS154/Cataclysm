@@ -62,7 +62,7 @@
 }
 
 .session-media-chip.selected {
-  background: rgba(107, 70, 193, 0.2);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
   border-color: var(--accent-indigo);
 }
 

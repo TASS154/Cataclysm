@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { notifyError, confirmDialog } from "../ui/feedback";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useUser } from "../context/UserContext";
@@ -123,7 +124,7 @@ export default function NotesPanel({ embedded = false, onClose }) {
       setSelectedId(id);
     } catch (err) {
       console.error("Erro ao criar nota:", err);
-      alert("Não foi possível criar a nota.");
+      notifyError("Não foi possível criar a nota.");
     }
   };
 
@@ -181,7 +182,12 @@ export default function NotesPanel({ embedded = false, onClose }) {
 
   const handleDelete = async () => {
     if (!selectedNote) return;
-    if (!window.confirm(`Deletar a nota "${selectedNote.title || "Sem título"}"? Essa ação não pode ser desfeita.`)) return;
+    const ok = await confirmDialog(`Apagar a nota "${selectedNote.title || "Sem título"}"?`, {
+      message: "Essa ação não pode ser desfeita.",
+      confirmLabel: "Apagar nota",
+      danger: true,
+    });
+    if (!ok) return;
     await deleteNote(username, selectedNote.id);
     setSelectedId(null);
   };

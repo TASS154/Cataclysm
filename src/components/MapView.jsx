@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from "react";
+import { notifyError, confirmDialog, toast } from "../ui/feedback";
 import { useParams, useNavigate } from "react-router-dom";
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "../config/firebase";
@@ -6,7 +7,7 @@ import { useUser } from "../context/UserContext";
 import {
   subscribeSession,
   subscribeTokens,
-  updateTokenPosition,
+  updateToken,
   addToken,
   updateSession,
   deleteToken,
@@ -34,16 +35,19 @@ import {
   MAKU_CIRCLE_DEFAULT_COLOR,
   MAKU_CIRCLE_NAME,
 } from "../utils/userPersonalizations";
+import MapToken from "./MapToken";
+import { useMapViewport } from "../hooks/useMapViewport";
+import { subscribeCharacterSheet } from "../services/characterPatchService";
+import { RESOURCES, resourceMax } from "../utils/rampageRules";
 import "./MapView.css";
 
-const MAX_CELL_PX = 36;
-const MIN_CELL_PX = 12;
-const REF_MAP_PX = 720;
+const CELL = 40;
+const PING_MS = 2600;
+const HP = RESOURCES.find((r) => r.key === "hp");
 
-function getCellSize(mapWidth, mapHeight) {
-  const dim = Math.max(mapWidth || 20, mapHeight || 15);
-  return Math.max(MIN_CELL_PX, Math.min(MAX_CELL_PX, Math.floor(REF_MAP_PX / dim)));
-}
+/** Um único caminho SVG para muitas células, no lugar de um elemento por célula. */
+const cellsPath = (cells) => (cells || []).map((c) => `M${c.x} ${c.y}h1v1h-1z`).join("");
+const cellKey = (c) => `${c.x},${c.y}`;
 
 export default function MapView({ embedded = false, onBack, sessionId: sessionIdProp }) {
   const { sessionId: paramSessionId } = useParams();
@@ -71,20 +75,19 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
   const [joinColor, setJoinColor] = useState("#6b7280");
   const [tokenMenu, setTokenMenu] = useState({ tokenId: null, x: 0, y: 0 });
   const [tokenEditColor, setTokenEditColor] = useState("#6b7280");
-  const [mapZoom, setMapZoom] = useState(1);
-  const [mapPan, setMapPan] = useState({ x: 0, y: 0 });
-  const panStartRef = useRef(null);
   const [rulerMode, setRulerMode] = useState(false);
   const [rulerPoints, setRulerPoints] = useState([]);
-  const [areas, setAreas] = useState([]);
+  const [allAreas, setAllAreas] = useState([]);
   const [areaTool, setAreaTool] = useState(null);
   const [areaDraft, setAreaDraft] = useState([]);
   const [areaName, setAreaName] = useState("");
-  const [areaColor, setAreaColor] = useState("#6366f180");
+  const [areaColor, setAreaColor] = useState("#6366f1");
   const [areaDraftCenter, setAreaDraftCenter] = useState(null);
   const [showAreaNameModal, setShowAreaNameModal] = useState(false);
   const [coneAngleDeg, setConeAngleDeg] = useState(90);
   const [showNotesOverlay, setShowNotesOverlay] = useState(false);
+  const [gmTokenHp, setGmTokenHp] = useState("");
+  const [hpDraft, setHpDraft] = useState("");
   const [gmTokenW, setGmTokenW] = useState("1");
   const [gmTokenH, setGmTokenH] = useState("1");
   const [areaRadius, setAreaRadius] = useState("3");
@@ -98,14 +101,16 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
   const [makuCircleMode, setMakuCircleMode] = useState(false);
   const [makuCircleRadius, setMakuCircleRadius] = useState("6");
   const [fogMode, setFogMode] = useState(false);
-  const [draggingAreaId, setDraggingAreaId] = useState(null);
-  const areaDragStartRef = useRef(null);
+  const [fogDraft, setFogDraft] = useState(null); // { add: bool, cells: Map } enquanto pinta
+  const [sheets, setSheets] = useState({});
+  const [ping, setPing] = useState(null);
   const areaGeomRef = useRef(null);
   const coneDraftRef = useRef(null);
   const mapRef = useRef(null);
-  const mapContainerRef = useRef(null);
   const activePointerIdRef = useRef(null);
   const dragMetaRef = useRef({ startX: 0, startY: 0, moved: false });
+
+  const sessionReady = !!session;
 
   useEffect(() => {
     if (!sessionId) return;
@@ -127,25 +132,64 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
   }, [sessionId]);
 
   useEffect(() => {
-    if (!sessionId || !session) return;
-    const unsub = subscribeTokens(sessionId, setTokens);
-    return () => unsub();
-  }, [sessionId, session]);
+    if (!sessionId || !sessionReady) return;
+    return subscribeTokens(sessionId, setTokens);
+  }, [sessionId, sessionReady]);
 
   useEffect(() => {
-    if (!sessionId || !session) return;
-    const unsub = subscribeAreas(sessionId, setAreas);
-    return () => unsub();
-  }, [sessionId, session]);
+    if (!sessionId || !sessionReady) return;
+    return subscribeAreas(sessionId, setAllAreas);
+  }, [sessionId, sessionReady]);
 
   const isGM = session && username === session.gmUsername;
   const canMakuCircle = canUseMakuCircle(username);
   const currentMapIndex = Number(session?.currentMapIndex) || 0;
+  // Áreas criadas antes das cenas não têm mapIndex e valem para todas.
+  const areas = allAreas.filter((a) => a.mapIndex == null || a.mapIndex === currentMapIndex);
   const visibleTokens = tokens.filter(
     (t) => (Number(t.mapIndex) || 0) === currentMapIndex
   );
   const myTokens = visibleTokens.filter((t) => t.ownerUsername === username);
   const hasMyToken = myTokens.length > 0;
+
+  const toolActive = rulerMode || !!areaTool || makuCircleMode || fogMode;
+  const viewport = useMapViewport((session?.mapWidth || 20) * CELL, (session?.mapHeight || 15) * CELL, !toolActive);
+
+  // Vida nos tokens: o mestre vê a de todos; o jogador, só a dos próprios.
+  const sheetKeys = [
+    ...new Set(
+      visibleTokens
+        .filter((t) => (isGM || t.ownerUsername === username) && t.characterId && !String(t.characterId).startsWith("npc-"))
+        .map((t) => `${t.ownerUsername}/${t.characterId}`)
+    ),
+  ]
+    .sort()
+    .join("|");
+  useEffect(() => {
+    if (!sheetKeys) return;
+    const stops = sheetKeys.split("|").map((key) => {
+      const at = key.lastIndexOf("/");
+      return subscribeCharacterSheet(key.slice(0, at), key.slice(at + 1), (sheet) =>
+        setSheets((prev) => ({ ...prev, [key]: sheet }))
+      );
+    });
+    return () => stops.forEach((stop) => stop());
+  }, [sheetKeys]);
+
+  const tokenHealth = (token) => {
+    if (!isGM && token.ownerUsername !== username) return null;
+    const sheet = sheets[`${token.ownerUsername}/${token.characterId}`];
+    if (sheet && HP) return { value: Number(sheet.bars?.hp) || 0, max: Number(resourceMax(HP, sheet)) || 0 };
+    return token.maxHp ? { value: Number(token.hp) || 0, max: token.maxHp } : null;
+  };
+
+  const lastPing = session?.lastPing;
+  useEffect(() => {
+    if (!lastPing?.at || Date.now() - lastPing.at > PING_MS) return;
+    setPing(lastPing);
+    const t = setTimeout(() => setPing(null), PING_MS);
+    return () => clearTimeout(t);
+  }, [lastPing?.at]); // eslint-disable-line react-hooks/exhaustive-deps -- só um novo aviso conta
 
   useEffect(() => {
     if (!username || !session) return;
@@ -202,6 +246,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
       x: centerX,
       y: centerY,
       color: joinColor,
+      image: String(character.image || "").startsWith("http") ? character.image : "",
       mapIndex: currentMapIndex,
     });
     if (showJoinOverlay) setShowJoinOverlay(false);
@@ -223,6 +268,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
       width: Math.max(1, Number(gmTokenW) || 1),
       height: Math.max(1, Number(gmTokenH) || 1),
       color: gmTokenColor,
+      maxHp: Math.max(0, Number(gmTokenHp) || 0),
       mapIndex: currentMapIndex,
     });
     setGmTokenName("");
@@ -238,8 +284,90 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
     await deleteToken(sessionId, tokenId).catch(console.error);
   };
 
+  const openTokenMenu = (token, x, y) => {
+    if (!canEditTokenColor(token)) return;
+    setTokenMenu({ tokenId: token.id, x: Math.min(x, window.innerWidth - 236), y: Math.max(8, Math.min(y, window.innerHeight - 340)) });
+    setTokenEditColor(token.color || "#6b7280");
+    setHpDraft("");
+  };
+
+  const changeNpcHp = async (token, sign) => {
+    const amount = Math.abs(Number(hpDraft) || 0);
+    if (!amount) return notifyError("Digite o valor do dano ou da cura.");
+    const hp = Math.max(0, Math.min(token.maxHp, (Number(token.hp) || 0) - sign * amount));
+    await updateToken(sessionId, token.id, { hp }).catch((err) => notifyError(err.message));
+    setHpDraft("");
+  };
+
+  const duplicateToken = async (token) => {
+    const base = String(token.characterName || "Token").replace(/ \d+$/, "");
+    const copies = tokens.filter((t) => String(t.characterName || "").replace(/ \d+$/, "") === base).length;
+    await addToken(sessionId, {
+      ...token,
+      characterId: "npc-" + Date.now(),
+      characterName: `${base} ${copies + 1}`,
+      x: Math.min((session.mapWidth || 20) - 1, token.x + 1),
+      hp: token.maxHp,
+    }).catch((err) => notifyError(err.message));
+    setTokenMenu({ tokenId: null, x: 0, y: 0 });
+  };
+
+  const moveToken = async (token, x, y) => {
+    try {
+      await updateToken(sessionId, token.id, { x, y });
+      await reevaluateZoneEffectsForToken({ token: { ...token, x, y }, areas, gmUsername: session.gmUsername });
+    } catch (err) {
+      notifyError("Não foi possível mover: " + err.message);
+    }
+  };
+
+  const copyInvite = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/session/${sessionId}`);
+      toast("Link da sessão copiado.", "success");
+    } catch {
+      notifyError(`Não foi possível copiar. O código da sessão é ${sessionId}`);
+    }
+  };
+
+  const paintFog = (e, start) => {
+    const cell = getCellFromEvent(e);
+    if (!cell) return;
+    setFogDraft((draft) => {
+      if (!start && !draft) return draft;
+      const covered = (session.fogCells || []).some((c) => cellKey(c) === cellKey(cell));
+      const next = start ? { add: !covered, cells: new Map() } : draft;
+      // Liga a última célula à atual: num arraste rápido o navegador pula pontos.
+      const from = next.last || cell;
+      const steps = Math.max(Math.abs(cell.x - from.x), Math.abs(cell.y - from.y));
+      if (!start && steps === 0) return draft;
+      const cells = new Map(next.cells);
+      for (let i = 0; i <= steps; i++) {
+        const t = steps ? i / steps : 0;
+        const c = { x: Math.round(from.x + (cell.x - from.x) * t), y: Math.round(from.y + (cell.y - from.y) * t) };
+        cells.set(cellKey(c), c);
+      }
+      return { ...next, cells, last: cell };
+    });
+  };
+
+  const commitFog = () => {
+    if (!fogDraft) return;
+    const rest = (session.fogCells || []).filter((c) => !fogDraft.cells.has(cellKey(c)));
+    const fog = fogDraft.add ? [...rest, ...fogDraft.cells.values()] : rest;
+    setSession((prev) => ({ ...prev, fogCells: fog }));
+    setFogDraft(null);
+    updateFogCells(sessionId, fog).catch((err) => notifyError("Não foi possível salvar a névoa: " + err.message));
+  };
+
+  const coverAll = (cover) => {
+    const w = session.mapWidth || 20;
+    const cells = cover ? Array.from({ length: w * (session.mapHeight || 15) }, (_, i) => ({ x: i % w, y: Math.floor(i / w) })) : [];
+    updateFogCells(sessionId, cells).catch((err) => notifyError(err.message));
+  };
+
   const handleTokenColorChange = async (tokenId, color) => {
-    await updateTokenPosition(sessionId, tokenId, { color }).catch(console.error);
+    await updateToken(sessionId, tokenId, { color }).catch(console.error);
     setTokenMenu({ tokenId: null, x: 0, y: 0 });
   };
 
@@ -270,11 +398,19 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
       anchoredTo: null,
       zoneEffect: null,
       kind: "area",
+      mapIndex: currentMapIndex,
     });
     setMakuCircleMode(false);
   };
 
+  const handlePing = (e) => {
+    if (toolActive || e.target.closest(".map-token")) return;
+    const cell = getCellFromEvent(e);
+    if (cell) updateSession(sessionId, { lastPing: { ...cell, by: username, at: Date.now(), mapIndex: currentMapIndex } }).catch(console.error);
+  };
+
   const handleMapClick = async (e) => {
+    if (viewport.wasDragged()) return;
     if (!rulerMode && !areaTool && !makuCircleMode && !fogMode && (e.target.closest(".map-token") || e.target.closest(".map-token-menu"))) return;
     if (rulerMode) {
       const cell = getCellFromEvent(e);
@@ -291,14 +427,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
       await placeMakuCircle(cell);
       return;
     }
-    if (fogMode && isGM) {
-      const fog = Array.isArray(session.fogCells) ? [...session.fogCells] : [];
-      const idx = fog.findIndex((c) => c.x === cell.x && c.y === cell.y);
-      if (idx >= 0) fog.splice(idx, 1);
-      else fog.push({ x: cell.x, y: cell.y });
-      await updateFogCells(sessionId, fog);
-      return;
-    }
+    if (fogMode) return; // a névoa é pintada arrastando
     if (!areaTool || !isGM) return;
     if (areaTool === "freeform") {
       setAreaDraft((prev) => {
@@ -448,6 +577,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
       anchoredTo: geom.anchoredTo || null,
       zoneEffect,
       kind,
+      mapIndex: currentMapIndex,
     };
     const newId = await addArea(sessionId, areaPayload);
     if (zoneEffect && newId) {
@@ -520,7 +650,8 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
   };
 
   const handleTokenPointerDown = (e, token) => {
-    if (rulerMode || areaTool) return;
+    if (toolActive || e.button > 0) return;
+    e.stopPropagation();
     if (!canMoveToken(token)) return;
     e.preventDefault();
     activePointerIdRef.current = e.pointerId;
@@ -565,21 +696,13 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
       if (activePointerIdRef.current != null && e?.pointerId != null && e.pointerId !== activePointerIdRef.current) return;
       const currentToken = tokens.find((t) => t.id === tokenIdToUpdate);
       const { x, y } = dragEndPosRef.current;
-      const wasMoved = !!dragMetaRef.current.moved && (!currentToken || currentToken.x !== x || currentToken.y !== y);
-      if (wasMoved) {
-        updateTokenPosition(sessionId, tokenIdToUpdate, { x, y })
-          .then(() => {
-            const moved = { ...currentToken, x, y };
-            return reevaluateZoneEffectsForToken({
-              token: moved,
-              areas,
-              gmUsername: session.gmUsername,
-            });
-          })
-          .catch(console.error);
-      } else if (currentToken && canEditTokenColor(currentToken)) {
-        setTokenMenu({ tokenId: currentToken.id, x: e.clientX, y: e.clientY });
-        setTokenEditColor(currentToken.color || "#6b7280");
+      const changedCell = currentToken && (currentToken.x !== x || currentToken.y !== y);
+      if (dragMetaRef.current.moved && changedCell) {
+        // Mostra já no lugar novo; o banco confirma em seguida.
+        setTokens((list) => list.map((t) => (t.id === tokenIdToUpdate ? { ...t, x, y } : t)));
+        moveToken(currentToken, x, y);
+      } else if (currentToken && !dragMetaRef.current.moved) {
+        openTokenMenu(currentToken, e.clientX, e.clientY);
       }
       setDragging({ tokenId: null, startX: 0, startY: 0, gridX: 0, gridY: 0 });
       activePointerIdRef.current = null;
@@ -594,7 +717,8 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
     };
-  }, [dragging.tokenId, sessionId, session, tokens]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as demais funções só leem estes valores
+  }, [dragging.tokenId, sessionId, session, tokens, allAreas]);
 
   const handleBack = () => {
     if (embedded && onBack) onBack();
@@ -603,13 +727,18 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
 
   const handleEndSession = async () => {
     if (!isGM || !sessionId) return;
-    if (!window.confirm("Terminar esta sessão? Jogadores não poderão mais acessá-la.")) return;
+    const ok = await confirmDialog("Terminar esta sessão?", {
+      message: "O mapa, os tokens e as rolagens serão apagados para todos. As fichas continuam salvas.",
+      confirmLabel: "Terminar sessão",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await endSession(sessionId);
       handleBack();
     } catch (err) {
       console.error(err);
-      alert("Erro ao terminar sessão: " + err.message);
+      notifyError("Erro ao terminar sessão: " + err.message);
     }
   };
 
@@ -634,64 +763,65 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
 
   const gridW = session.mapWidth || 20;
   const gridH = session.mapHeight || 15;
-  const cellSize = getCellSize(gridW, gridH);
+  const cellSize = CELL;
   const bgUrl = session.backgroundImageUrl || "";
   const wallCells = areas.filter((a) => a.kind === "wall").flatMap((a) => a.cells || []);
   const myViewerToken = myTokens[0] || visibleTokens.find((t) => t.ownerUsername === username);
+  // Sem token no mapa, o jogador vê tudo o que o mestre não cobriu.
   const visibleCellSet = computeVisibleCells({
     viewerToken: myViewerToken,
     gridW,
     gridH,
-    wallCells,
+    wallCells: myViewerToken ? wallCells : [],
     fogCells: session.fogCells || [],
     isGM,
   });
 
-  const renderTokens = () => {
-    return visibleTokens.map((token) => {
+  const fogCells = fogDraft
+    ? fogDraft.add
+      ? [...(session.fogCells || []), ...fogDraft.cells.values()]
+      : (session.fogCells || []).filter((c) => !fogDraft.cells.has(cellKey(c)))
+    : session.fogCells || [];
+  const hiddenCells = isGM
+    ? fogCells
+    : Array.from({ length: gridW * gridH }, (_, i) => ({ x: i % gridW, y: Math.floor(i / gridW) })).filter(
+        (c) => !visibleCellSet.has(cellKey(c))
+      );
+
+  const renderTokens = () =>
+    visibleTokens.map((token) => {
       const isDraggingThis = dragging.tokenId === token.id;
       const x = isDraggingThis ? dragging.gridX : token.x;
       const y = isDraggingThis ? dragging.gridY : token.y;
-      const tw = Math.max(1, Number(token.width) || 1);
-      const th = Math.max(1, Number(token.height) || 1);
-      const draggable = canMoveToken(token);
-      const pad = Math.max(2, Math.floor(cellSize * 0.06));
-      const colorEditable = canEditTokenColor(token);
-      const hidden = !isGM && myViewerToken && !visibleCellSet.has(`${Math.round(x)},${Math.round(y)}`);
-      if (hidden && token.ownerUsername !== username) return null;
+      if (!isGM && token.ownerUsername !== username && !visibleCellSet.has(`${Math.round(x)},${Math.round(y)}`)) return null;
+      const active = currentTurnPlayer
+        ? currentTurnPlayer.tokenId
+          ? currentTurnPlayer.tokenId === token.id
+          : currentTurnPlayer.ownerUsername === token.ownerUsername && currentTurnPlayer.characterId === token.characterId
+        : false;
       return (
-        <div
+        <MapToken
           key={token.id}
-          className={`map-token ${draggable ? "map-token--draggable" : ""} ${isDraggingThis ? "map-token--dragging" : ""}`}
-          style={{
-            left: x * cellSize + pad,
-            top: y * cellSize + pad,
-            width: cellSize * tw - pad * 2,
-            height: cellSize * th - pad * 2,
-            backgroundColor: token.color || "#6b7280",
-          }}
+          token={token}
+          x={x}
+          y={y}
+          cell={cellSize}
+          draggable={canMoveToken(token)}
+          dragging={isDraggingThis}
+          active={active}
+          health={tokenHealth(token)}
           onPointerDown={(e) => handleTokenPointerDown(e, token)}
-          onContextMenu={(e) => {
-            if (!colorEditable) return;
-            e.preventDefault();
-            setTokenMenu({ tokenId: token.id, x: e.clientX, y: e.clientY });
-            setTokenEditColor(token.color || "#6b7280");
-          }}
-          title={token.characterName}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (draggable && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-          }}
-        >
-          <span className="map-token-label">{(token.characterName || "?").slice(0, 2)}</span>
-        </div>
+          onMenu={(mx, my) => openTokenMenu(token, mx, my)}
+          onStep={(dx, dy) =>
+            moveToken(token, Math.max(0, Math.min(gridW - 1, token.x + dx)), Math.max(0, Math.min(gridH - 1, token.y + dy)))
+          }
+        />
       );
     });
-  };
 
   const roundTracker = normalizeRoundTracker(session.roundTracker);
   const currentTurnPlayer = getCurrentParticipant(roundTracker);
+  const menuToken = tokens.find((t) => t.id === tokenMenu.tokenId);
   const isMyTurn =
     !isGM &&
     currentTurnPlayer?.ownerUsername &&
@@ -796,6 +926,10 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
                   inputMode="numeric"
                   onChange={(e) => setGmAddAtY(e.target.value)}
                 />
+              </div>
+              <div className="form-group">
+                <label>Vida (opcional, só você vê)</label>
+                <input type="number" className="input-login" min={0} value={gmTokenHp} onChange={(e) => setGmTokenHp(e.target.value)} placeholder="Ex: 30" />
               </div>
               <div className="form-group">
                 <label>Tamanho (células L×A)</label>
@@ -932,7 +1066,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
                     const file = e.target.files?.[0];
                     if (!file) return;
                     if (file.size > 800000) {
-                      alert("Imagem muito grande (máx. ~800 KB). Use uma URL ou redimensione.");
+                      notifyError("Imagem muito grande (máx. ~800 KB). Use uma URL ou redimensione.");
                       return;
                     }
                     const reader = new FileReader();
@@ -953,20 +1087,26 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
           className="map-token-menu"
           style={{ left: tokenMenu.x, top: tokenMenu.y }}
         >
+          {menuToken && <strong>{menuToken.characterName}</strong>}
           <div className="form-group">
             <label>Cor</label>
             <input type="color" value={tokenEditColor} onChange={(e) => setTokenEditColor(e.target.value)} className="input-color" />
           </div>
           <button type="button" className="btn-primary fullwidth" onClick={() => handleTokenColorChange(tokenMenu.tokenId, tokenEditColor)}>Aplicar cor</button>
-          {(() => {
-            const token = tokens.find((t) => t.id === tokenMenu.tokenId);
-            if (!token || !isGM) return null;
-            return (
-              <button type="button" className="btn-danger fullwidth" style={{ marginTop: 6 }} onClick={() => handleRemoveToken(tokenMenu.tokenId)}>
-                Remover token
-              </button>
-            );
-          })()}
+          {menuToken && isGM && menuToken.maxHp > 0 && (
+            <div className="map-token-hp">
+              <span>Vida {menuToken.hp}/{menuToken.maxHp}</span>
+              <input type="number" min={0} className="input-number" aria-label="Valor" placeholder="0" value={hpDraft} onChange={(e) => setHpDraft(e.target.value)} />
+              <button type="button" className="btn-danger small" onClick={() => changeNpcHp(menuToken, 1)}>Dano</button>
+              <button type="button" className="btn-success small" onClick={() => changeNpcHp(menuToken, -1)}>Cura</button>
+            </div>
+          )}
+          {menuToken && isGM && String(menuToken.characterId).startsWith("npc-") && (
+            <button type="button" className="btn-outline fullwidth" onClick={() => duplicateToken(menuToken)}>Duplicar</button>
+          )}
+          {menuToken && (
+            <button type="button" className="btn-danger fullwidth" onClick={() => handleRemoveToken(menuToken.id)}>Remover token</button>
+          )}
           <button type="button" className="btn-secondary fullwidth" style={{ marginTop: 6 }} onClick={() => setTokenMenu({ tokenId: null, x: 0, y: 0 })}>Fechar</button>
         </div>
       )}
@@ -994,7 +1134,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
           <span className="map-turn-banner-turn">
             {currentTurnPlayer
               ? `Turno: ${currentTurnPlayer.label}`
-              : "Turno: — (sincronize a ordem)"}
+              : "fora de combate"}
           </span>
           {roundTracker.turnOrder?.length > 0 && (
             <span className="map-turn-banner-idx muted small">
@@ -1011,6 +1151,9 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
           tokens={visibleTokens}
           onSessionUpdate={setSession}
         />
+        <button type="button" className="btn-outline" onClick={copyInvite} title={`Código: ${sessionId}`}>
+          Copiar convite
+        </button>
         <button type="button" className={`map-ruler-btn ${rulerMode ? "map-ruler-btn--active" : ""}`} onClick={() => { setRulerMode((m) => !m); setRulerPoints([]); }} title="Régua: clique duas células para medir">
           Régua
         </button>
@@ -1020,7 +1163,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
           onClick={() => setShowNotesOverlay(true)}
           title="Suas Notas de Perfil — visíveis só para você, mestre ou jogador"
         >
-          📝 Notas
+          Notas
         </button>
         {!isGM && (
           <button
@@ -1080,7 +1223,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
             <button type="button" className="btn-primary" onClick={() => { setGmAddAtX(String(Math.floor(gridW / 2))); setGmAddAtY(String(Math.floor(gridH / 2))); setShowGmAddToken(true); }}>
               Adicionar token
             </button>
-            <button type="button" className="btn-primary" onClick={openGmSettings}>
+            <button type="button" className="btn-outline" onClick={openGmSettings}>
               Configurar mapa
             </button>
             {!areaTool ? (
@@ -1120,9 +1263,16 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
                 <button type="button" className="btn-secondary" onClick={() => { setAreaTool(null); setAreaDraft([]); setAreaDraftCenter(null); setShowAreaNameModal(false); }}>Cancelar</button>
               </>
             )}
-            <button type="button" className={`btn-outline ${fogMode ? "btn-primary" : ""}`} onClick={() => setFogMode((v) => !v)}>
-              {fogMode ? "FoW: pintando…" : "Fog of war"}
+            <button type="button" className={fogMode ? "btn-primary" : "btn-outline"} onClick={() => setFogMode((v) => !v)}>
+              {fogMode ? "Concluir névoa" : "Névoa"}
             </button>
+            {fogMode && (
+              <>
+                <span className="muted">Arraste para cobrir; comece numa célula coberta para revelar.</span>
+                <button type="button" className="btn-outline" onClick={() => coverAll(true)}>Cobrir tudo</button>
+                <button type="button" className="btn-outline" onClick={() => coverAll(false)}>Revelar tudo</button>
+              </>
+            )}
           </>
         )}
         {(isGM || canMakuCircle) && areas.length > 0 && (
@@ -1148,174 +1298,83 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
             ))}
           </div>
         )}
-        <button type="button" className="btn-primary" onClick={handleBack}>
-          Sair da sessão
-        </button>
+        {!embedded && (
+          <button type="button" className="btn-outline" onClick={handleBack}>
+            Sair da sessão
+          </button>
+        )}
         {isGM && (
-          <button type="button" className="btn-danger" onClick={handleEndSession}>
+          <button type="button" className="btn-outline" onClick={handleEndSession}>
             Terminar sessão
           </button>
         )}
       </div>
-      <div
-        ref={mapContainerRef}
-        className="map-zoom-pan-container"
-        data-pan-enabled={mapZoom >= 1.5}
-        onWheel={(e) => {
-          e.preventDefault();
-          setMapZoom((z) => {
-            const next = Math.max(0.5, Math.min(2.5, z + (e.deltaY > 0 ? -0.1 : 0.1)));
-            if (next <= 1) setMapPan({ x: 0, y: 0 });
-            return next;
-          });
-        }}
-        onMouseDown={(e) => {
-          if (e.target.closest(".map-token") || e.target.closest(".map-token-menu")) return;
-          if (areaTool || rulerMode) return;
-          if (mapZoom < 1.5) return;
-          panStartRef.current = { x: e.clientX - mapPan.x, y: e.clientY - mapPan.y };
-        }}
-        onMouseMove={(e) => {
-          if (!panStartRef.current) return;
-          setMapPan({ x: e.clientX - panStartRef.current.x, y: e.clientY - panStartRef.current.y });
-        }}
-        onMouseUp={() => { panStartRef.current = null; }}
-        onMouseLeave={() => { panStartRef.current = null; }}
-      >
+      <div className={`map-stage ${toolActive ? "map-stage--tool" : ""}`} ref={viewport.setContainer} {...viewport.handlers}>
         <div
-          className="map-zoom-pan-inner"
+          ref={mapRef}
+          className={`map-board ${viewport.animated ? "map-board--animated" : ""}`}
+          onClick={handleMapClick}
+          onDoubleClick={handlePing}
+          onPointerDown={(e) => {
+            if (!fogMode || !isGM || e.button > 0) return;
+            paintFog(e, true);
+          }}
+          onPointerMove={(e) => fogDraft && paintFog(e, false)}
+          onPointerUp={commitFog}
+          onPointerLeave={commitFog}
           style={{
-            transform: `translate(${mapPan.x}px, ${mapPan.y}px) scale(${mapZoom})`,
-            transformOrigin: "0 0",
+            width: gridW * cellSize,
+            height: gridH * cellSize,
+            transform: `translate(${viewport.view.x}px, ${viewport.view.y}px) scale(${viewport.view.k})`,
+            backgroundImage: bgUrl ? `url(${JSON.stringify(bgUrl)})` : undefined,
           }}
         >
-      <div
-        ref={mapRef}
-        className="map-grid-wrapper"
-        onClick={handleMapClick}
-        style={{
-          width: gridW * cellSize,
-          height: gridH * cellSize,
-          backgroundImage: bgUrl ? `url(${bgUrl})` : undefined,
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-        }}
-      >
-        <div
-          className="map-grid"
-          style={{
-            gridTemplateColumns: `repeat(${gridW}, ${cellSize}px)`,
-            gridTemplateRows: `repeat(${gridH}, ${cellSize}px)`,
-          }}
-        >
-          {Array.from({ length: gridW * gridH }, (_, i) => (
-            <div key={i} className="map-cell" />
-          ))}
-        </div>
-        <div className="map-areas-layer">
-          {areas.map((area) => (
-            <React.Fragment key={area.id}>
-              {(area.cells || []).map((c, i) => {
-                if (!isGM && !visibleCellSet.has(`${c.x},${c.y}`)) return null;
-                return (
-                <div
-                  key={i}
-                  className="map-area-cell"
-                  style={{
-                    left: c.x * cellSize + 1,
-                    top: c.y * cellSize + 1,
-                    width: cellSize - 2,
-                    height: cellSize - 2,
-                    backgroundColor: area.kind === "wall" ? "rgba(30,30,30,0.85)" : area.color,
-                  }}
-                  title={`${area.name}${area.zoneEffect ? " · efeito" : ""}`}
-                />
-                );
-              })}
-            </React.Fragment>
-          ))}
-          {(isGM ? fogMode : true) &&
-            (session.fogCells || []).map((c, i) => (
-              <div
-                key={`fog-${i}`}
-                className="map-fog-cell"
-                style={{
-                  left: c.x * cellSize,
-                  top: c.y * cellSize,
-                  width: cellSize,
-                  height: cellSize,
-                  opacity: isGM ? 0.55 : undefined,
-                }}
-                title={isGM ? "Fog of war" : undefined}
-              />
+          <div className="map-grid" style={{ backgroundSize: `${cellSize}px ${cellSize}px` }} />
+          <svg className="map-layer" viewBox={`0 0 ${gridW} ${gridH}`} aria-hidden="true">
+            {areas.map((area) => (
+              <path
+                key={area.id}
+                className={area.kind === "wall" ? "map-wall" : "map-area"}
+                d={cellsPath(area.cells)}
+                fill={area.kind === "wall" ? undefined : String(area.color).slice(0, 7)}
+              >
+                <title>{area.name}</title>
+              </path>
             ))}
-          {!isGM &&
-            Array.from({ length: gridW * gridH }, (_, i) => {
-              const x = i % gridW;
-              const y = Math.floor(i / gridW);
-              const key = `${x},${y}`;
-              if (visibleCellSet.has(key)) return null;
-              if ((session.fogCells || []).some((c) => c.x === x && c.y === y)) return null;
-              return (
-                <div
-                  key={`los-${key}`}
-                  className="map-fog-cell"
-                  style={{
-                    left: x * cellSize,
-                    top: y * cellSize,
-                    width: cellSize,
-                    height: cellSize,
-                  }}
-                />
-              );
-            })}
-        </div>
-        {((areaDraftCenter ? [areaDraftCenter] : []).concat(areaDraft)).length > 0 && (
-          <div className="map-areas-layer map-areas-layer--draft">
-            {(areaDraftCenter ? [areaDraftCenter] : []).concat(areaDraft).map((c, i) => (
-              <div
-                key={i}
-                className="map-area-cell"
-                style={{
-                  left: c.x * cellSize + 1,
-                  top: c.y * cellSize + 1,
-                  width: cellSize - 2,
-                  height: cellSize - 2,
-                  backgroundColor: areaColor,
-                }}
+            <path className="map-area map-area--draft" d={cellsPath(areaDraftCenter ? [areaDraftCenter, ...areaDraft] : areaDraft)} fill={areaColor} />
+            <path className={`map-fog ${isGM ? "map-fog--gm" : ""}`} d={cellsPath(hiddenCells)} />
+            {rulerPoints.length > 0 && <circle className="map-ruler-dot" cx={rulerPoints[0].x + 0.5} cy={rulerPoints[0].y + 0.5} r={0.18} />}
+            {rulerPoints.length === 2 && (
+              <line
+                className="map-ruler-line"
+                x1={rulerPoints[0].x + 0.5}
+                y1={rulerPoints[0].y + 0.5}
+                x2={rulerPoints[1].x + 0.5}
+                y2={rulerPoints[1].y + 0.5}
               />
-            ))}
+            )}
+          </svg>
+          <div className="map-tokens-layer">{renderTokens()}</div>
+          {ping && (ping.mapIndex || 0) === currentMapIndex && (
+            <div key={ping.at} className="map-ping" style={{ left: (ping.x + 0.5) * cellSize, top: (ping.y + 0.5) * cellSize }}>
+              <i />
+              <i />
+              <span>{ping.by}</span>
+            </div>
+          )}
+        </div>
+        <div className="map-zoom" onPointerDown={(e) => e.stopPropagation()}>
+          <button type="button" onClick={viewport.zoomIn} aria-label="Aproximar">+</button>
+          <button type="button" onClick={viewport.zoomOut} aria-label="Afastar">−</button>
+          <button type="button" onClick={viewport.fit} aria-label="Enquadrar o mapa" title="Enquadrar o mapa">⤢</button>
+        </div>
+        {rulerPoints.length === 2 && (
+          <div className="map-ruler-label">
+            {Math.abs(rulerPoints[1].x - rulerPoints[0].x) + Math.abs(rulerPoints[1].y - rulerPoints[0].y)} m
           </div>
         )}
-        {rulerPoints.length === 2 && (
-          <div
-            className="map-ruler-line"
-            style={{
-              left: rulerPoints[0].x * cellSize + cellSize / 2,
-              top: rulerPoints[0].y * cellSize + cellSize / 2,
-              width: Math.sqrt(
-                Math.pow((rulerPoints[1].x - rulerPoints[0].x) * cellSize, 2) +
-                Math.pow((rulerPoints[1].y - rulerPoints[0].y) * cellSize, 2)
-              ),
-              transformOrigin: "0 50%",
-              transform: `rotate(${Math.atan2(
-                (rulerPoints[1].y - rulerPoints[0].y) * cellSize,
-                (rulerPoints[1].x - rulerPoints[0].x) * cellSize
-              )}rad)`,
-            }}
-          />
-        )}
-        <div className="map-tokens-layer">
-          {renderTokens()}
-        </div>
       </div>
-        </div>
-      </div>
-      {rulerPoints.length === 2 && (
-        <div className="map-ruler-label">
-          {Math.abs(rulerPoints[1].x - rulerPoints[0].x) + Math.abs(rulerPoints[1].y - rulerPoints[0].y)} m
-        </div>
-      )}
+      <p className="map-help muted">Dois cliques no mapa chamam a atenção de todos para o ponto. Clique num token para abrir as opções.</p>
     </div>
   );
 }

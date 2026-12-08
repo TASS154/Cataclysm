@@ -1,0 +1,60 @@
+/* Avisos e diálogos */
+.ui-toasts {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 3000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(440px, calc(100vw - 24px));
+  pointer-events: none;
+}
+
+.ui-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 8px 10px 16px;
+  border-radius: var(--radius-md);
+  background: var(--raised);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  box-shadow: 0 10px 30px var(--shadow);
+  animation: toast-in 0.32s var(--ease);
+}
+.ui-toast > span { flex: 1; overflow-wrap: anywhere; }
+.ui-toast--success { border-color: var(--accent-emerald); }
+.ui-toast--error { border-color: var(--danger); }
+.ui-toast-action { color: var(--accent); padding: 6px 10px; font-weight: 700; }
+.ui-toast-close { padding: 4px 10px; font-size: 18px; line-height: 1; color: var(--muted); }
+
+.ui-dialog {
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  color: var(--text-primary);
+  box-shadow: 0 24px 60px var(--shadow);
+}
+.ui-dialog[open] { animation: dialog-in 0.26s var(--ease); }
+.ui-dialog::backdrop { background: rgba(5, 9, 18, 0.62); animation: fade-in 0.2s ease; }
+.ui-dialog-body { display: flex; flex-direction: column; gap: 14px; padding: 22px; }
+.ui-dialog h3 { margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+.ui-dialog-message { margin: 0; color: var(--text-secondary); white-space: pre-line; }
+.ui-dialog-field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.ui-dialog-actions { display: flex; flex-direction: row-reverse; justify-content: flex-start; gap: 8px; margin-top: 4px; }
+.ui-dialog-actions--stack { flex-direction: column; }
+.ui-dialog-actions small { display: block; font-weight: 400; opacity: 0.85; }
+
+@keyframes toast-in { from { opacity: 0; transform: translateY(16px) scale(0.97); } }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } }
+@keyframes fade-in { from { opacity: 0; } }
+
+@media (max-width: 980px) {
+  .ui-toasts { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}

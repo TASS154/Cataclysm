@@ -1,93 +1,37 @@
-.tabs-container {
-  width: 100%;
-  margin-bottom: 20px;
-}
-
+.tabs-container { margin-bottom: 18px; }
 .tabs-list {
+  position: relative;
   display: flex;
-  gap: 8px;
-  border-bottom: 2px solid rgba(255,255,255,0.1);
+  gap: 2px;
   overflow-x: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--border-color);
 }
-
-.tab-button {
+.tabs-list .tab-button {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 6px;
-  background: transparent;
-  border: none;
-  color: var(--muted);
-  padding: 12px 16px;
   min-height: 44px;
+  padding: 10px 14px;
+  border: 0;
   border-radius: 8px 8px 0 0;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  font-weight: 600;
+  background: transparent;
+  color: var(--text-secondary);
   font-size: 14px;
   white-space: nowrap;
-  position: relative;
-  -webkit-tap-highlight-color: transparent;
 }
-
-.tab-button:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
+.tabs-list .tab-button:hover, .tabs-list .tab-button.active { background: none; color: var(--text-primary); }
+.tabs-indicator {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100px;
+  height: 3px;
+  background: var(--accent);
+  transform-origin: left;
+  transition: transform 0.32s var(--ease);
 }
-
-.tab-button:hover {
-  color: var(--white);
-  background: rgba(255,255,255,0.05);
-}
-
-.tab-button.active {
-  color: var(--white);
-  background: rgba(107, 70, 193, 0.2);
-  border-bottom: 2px solid var(--accent-indigo);
-}
-
-.tab-icon {
-  font-size: 16px;
-}
-
-.tab-label {
-  font-size: 14px;
-}
-
-@media (max-width: 768px) {
-  .tabs-list {
-    gap: 4px;
-  }
-  
-  .tab-button {
-    padding: 10px 12px;
-    font-size: 12px;
-  }
-  
-  .tab-icon {
-    font-size: 14px;
-  }
-}
-
 @media (max-width: 480px) {
-  .tabs-list {
-    overflow-x: scroll;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-  }
-  
-  .tabs-list::-webkit-scrollbar {
-    display: none;
-  }
-  
-  .tab-label {
-    display: none;
-  }
-  
-  .tab-button {
-    padding: 10px;
-    min-width: 48px;
-  }
+  .tabs-list .tab-button { flex-direction: column; gap: 0; padding: 6px 10px; font-size: 12px; }
 }
-

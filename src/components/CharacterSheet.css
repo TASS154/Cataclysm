@@ -152,8 +152,8 @@
   gap: 12px;
   padding: 10px 12px;
   margin-bottom: 14px;
-  background: rgba(107, 70, 193, 0.12);
-  border: 1px solid rgba(107, 70, 193, 0.3);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
   border-radius: 8px;
   color: var(--text-primary);
   font-size: 13px;
@@ -569,7 +569,7 @@
   font-size: 12px;
   color: var(--accent-indigo);
   font-weight: 600;
-  background: rgba(107, 70, 193, 0.2);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
   padding: 2px 8px;
   border-radius: 4px;
 }

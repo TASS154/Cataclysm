@@ -6,6 +6,14 @@ export default {
   id: "exemplo",
   name: "Meu RPG",
   description: "Pacote mínimo de exemplo para outros mestres.",
+  theme: { accent: "#0f9f8f", accent2: "#2f7fd6" },
+  dice: {
+    initiative: "1d20+DES",
+    criticals: {
+      1: { title: "Falha crítica", detail: "O mestre descreve o que dá errado." },
+      20: { title: "Acerto crítico", detail: "Role os dados de dano duas vezes." },
+    },
+  },
   lore: {
     sections: [
       {

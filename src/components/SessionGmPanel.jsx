@@ -8,6 +8,7 @@ import {
 import { subscribeSessionRolls } from "../services/sessionRollService";
 import {
   fetchCharacterSheet,
+  subscribeCharacterSheet,
   writeCharacterSheet,
 } from "../services/characterPatchService";
 import {
@@ -19,7 +20,12 @@ import {
   moveTurnOrderEntry,
 } from "../utils/roundTracker";
 import { processTurnAdvance, resolveParticipantCharacter } from "../utils/sessionCombatTick";
-import { normalizeEffect, RESOURCES } from "../utils/rampageRules";
+import { normalizeEffect, resourceMax, RESOURCES } from "../utils/rampageRules";
+import { rollFormula, attributeResolver } from "../utils/dice";
+import { applyInitiative } from "../utils/roundTracker";
+import { STAT_LABELS } from "../utils/rampageRules";
+import { system } from "../systems";
+import { notifyError, openDialog, toast } from "../ui/feedback";
 import "./SessionGmPanel.css";
 
 export default function SessionGmPanel({
@@ -67,24 +73,28 @@ export default function SessionGmPanel({
     return subscribeSessionRolls(sessionId, setSessionRolls, 30);
   }, [sessionId]);
 
-  const refreshCombatSheets = async () => {
-    if (!isGM) return;
-    const next = {};
-    for (const p of tracker.turnOrder || []) {
-      const target = resolveParticipantCharacter(p, tokens, gmUsername);
-      if (!target?.ownerUsername || !target.characterId) continue;
-      const key = `${target.ownerUsername}/${target.characterId}`;
-      if (next[key]) continue;
-      const sheet = await fetchCharacterSheet(target.ownerUsername, target.characterId);
-      if (sheet) next[key] = { ...sheet, _label: target.label, _owner: target.ownerUsername };
-    }
-    setCombatSheets(next);
-  };
+  const combatTargets = (tracker.turnOrder || [])
+    .map((p) => resolveParticipantCharacter(p, tokens, gmUsername))
+    .filter((t) => t?.ownerUsername && t.characterId);
+  const combatKey = [...new Set(combatTargets.map((t) => `${t.ownerUsername}/${t.characterId}`))].join("|");
 
   useEffect(() => {
-    if (isGM && showPanel) refreshCombatSheets();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isGM, showPanel, tracker.currentTurnIndex, tracker.currentRound, tokens.length]);
+    setCombatSheets({});
+    if (!isGM || !showPanel || !combatKey) return;
+    const stops = combatKey.split("|").map((key) => {
+      const at = key.lastIndexOf("/");
+      const owner = key.slice(0, at);
+      return subscribeCharacterSheet(owner, key.slice(at + 1), (sheet) =>
+        setCombatSheets((prev) => {
+          const next = { ...prev };
+          if (sheet) next[key] = { ...sheet, _owner: owner };
+          else delete next[key];
+          return next;
+        })
+      );
+    });
+    return () => stops.forEach((stop) => stop());
+  }, [isGM, showPanel, combatKey]);
 
   useEffect(() => {
     if (!isGM) return;
@@ -98,12 +108,12 @@ export default function SessionGmPanel({
   const applyAirBreakToCharacter = async () => {
     const ab = airBreakBanner || session?.lastAirBreak;
     if (!ab?.ownerUsername || !ab?.characterId) {
-      alert("Air Break: personagem não identificado. Aplique manualmente (dano ×2,5 + metade das barras atuais).");
+      notifyError("Air Break: personagem não identificado. Aplique manualmente (dano ×2,5 + metade das barras atuais).");
       return;
     }
     const sheet = await fetchCharacterSheet(ab.ownerUsername, ab.characterId);
     if (!sheet) {
-      alert("Não foi possível carregar a ficha.");
+      notifyError("Não foi possível carregar a ficha.");
       return;
     }
     const s = JSON.parse(JSON.stringify(sheet));
@@ -115,8 +125,7 @@ export default function SessionGmPanel({
     await writeCharacterSheet(ab.ownerUsername, ab.characterId, s);
     await updateSession(sessionId, { lastAirBreak: null });
     setAirBreakBanner(null);
-    refreshCombatSheets();
-    alert(`Air Break aplicado em ${ab.characterName}: +metade das barras atuais (lembrete: dano ×2,5).`);
+    toast(`Air Break aplicado em ${ab.characterName}: +metade das barras atuais (lembrete: dano ×2,5).`, "success");
   };
 
   const dismissAirBreak = async () => {
@@ -147,7 +156,7 @@ export default function SessionGmPanel({
       if (r.visibility === "all") {
         lastPublicReminder = { text: r.text, at: Date.now() };
       } else if (isGM) {
-        alert(`🔔 ${r.text}`);
+        toast(`🔔 ${r.text}`, "info", { duration: 12000 });
       }
     });
 
@@ -176,11 +185,10 @@ export default function SessionGmPanel({
       await saveTracker(next);
       if (combatLogs?.length) {
         setCombatLog((prev) => [...combatLogs, ...prev].slice(0, 40));
-        refreshCombatSheets();
       }
     } catch (err) {
       console.error(err);
-      alert("Falha ao avançar turno / aplicar ticks: " + (err?.message || err));
+      notifyError("Falha ao avançar turno / aplicar ticks: " + (err?.message || err));
     }
   };
 
@@ -189,23 +197,74 @@ export default function SessionGmPanel({
     if (!sheet) return;
     const s = JSON.parse(JSON.stringify(sheet));
     if (!s.bars) s.bars = {};
-    s.bars.hp = Math.max(0, (Number(s.bars.hp) || 0) - Number(amount || 0));
+    const hp = RESOURCES.find((r) => r.key === "hp");
+    const current = Number(s.bars.hp) || 0;
+    const next = current - (Number(amount) || 0);
+    // Cura não passa do máximo, mas não tira PV extra que o personagem já tinha.
+    s.bars.hp = Math.max(0, amount < 0 ? Math.min(next, Math.max(current, Number(resourceMax(hp, s)) || 0)) : next);
     await writeCharacterSheet(owner, characterId, s);
-    refreshCombatSheets();
+  };
+
+  const changeHp = async (key, sh, sign) => {
+    const amount = Math.abs(Number(damageDraft[key]) || 0);
+    if (!amount) return notifyError("Digite o valor do dano ou da cura.");
+    try {
+      await applyGmDamage(sh._owner, sh.id, sign * amount);
+      setDamageDraft((d) => ({ ...d, [key]: "" }));
+    } catch (err) {
+      notifyError("Não foi possível aplicar: " + err.message);
+    }
+  };
+
+  /** Usa a última iniciativa de cada jogador e rola pelos NPCs e por quem não rolou. */
+  const orderByInitiative = async () => {
+    const order = tracker.turnOrder.length ? tracker.turnOrder : buildTurnOrderFromTokens(tokens, gmUsername);
+    if (!order.length) return notifyError("Coloque tokens no mapa primeiro.");
+    const rolls = sessionRolls.filter((r) => r.kind === "initiative" && r.timestamp > (tracker.initiativeAt || 0));
+    const scores = {};
+    for (const p of order) {
+      const isPlayer = p.ownerUsername && p.ownerUsername !== gmUsername;
+      const rolled = isPlayer && rolls.find((r) => r.roller === p.ownerUsername);
+      if (rolled) {
+        scores[p.id] = rolled.total;
+        continue;
+      }
+      const sheet = isPlayer ? await fetchCharacterSheet(p.ownerUsername, p.characterId) : null;
+      const roll = rollFormula(system.dice.initiative, (name) => attributeResolver(sheet?.stats, STAT_LABELS)(name) ?? 0);
+      scores[p.id] = roll.total;
+    }
+    await saveTracker({ ...applyInitiative({ ...tracker, turnOrder: order }, scores), initiativeAt: Date.now() });
+    toast("Ordem de iniciativa definida.", "success");
   };
 
   const addGmEffect = async (owner, characterId) => {
-    const name = window.prompt("Nome do efeito (ex: Envenenado)");
-    if (!name) return;
-    const tickMode = window.prompt("tickMode: turnStart | turnEnd | round", "turnEnd") || "turnEnd";
-    const damage = Number(window.prompt("Dano por tick", "0") || 0);
-    const rounds = Number(window.prompt("Duração (0 = até remover)", "3") || 0);
+    const form = await openDialog({
+      title: "Adicionar efeito",
+      fields: [
+        { name: "name", label: "Nome", placeholder: "Envenenado", required: true },
+        {
+          name: "tickMode",
+          label: "Quando age",
+          defaultValue: "turnEnd",
+          options: [
+            { value: "turnStart", label: "Início do turno" },
+            { value: "turnEnd", label: "Fim do turno" },
+            { value: "round", label: "Fim da rodada" },
+          ],
+        },
+        { name: "damage", label: "Dano por vez", type: "number", min: 0, defaultValue: 0 },
+        { name: "rounds", label: "Duração (0 = até remover)", type: "number", min: 0, defaultValue: 3 },
+      ],
+    });
+    if (!form) return;
+    const { name, tickMode } = form;
+    const damage = Number(form.damage) || 0;
+    const rounds = Number(form.rounds) || 0;
     const sheet = await fetchCharacterSheet(owner, characterId);
     if (!sheet) return;
     const s = JSON.parse(JSON.stringify(sheet));
     s.effects = [...(s.effects || []), normalizeEffect({ id: Date.now(), name, damage, rounds, tickMode })];
     await writeCharacterSheet(owner, characterId, s);
-    refreshCombatSheets();
   };
 
   const syncTurnOrderFromMap = async () => {
@@ -271,7 +330,7 @@ export default function SessionGmPanel({
         onClick={() => setShowPanel((v) => !v)}
         title="Ferramentas do mestre: rodadas, mídia, mapas"
       >
-        ⚙️ Mesa{airBreakBanner ? " · Air Break!" : ""}
+        Ferramentas{airBreakBanner ? " · Air Break!" : ""}
       </button>
       {airBreakBanner && (
         <div
@@ -368,6 +427,9 @@ export default function SessionGmPanel({
             >
               Sincronizar ordem com tokens do mapa
             </button>
+            <button type="button" className="btn-outline small fullwidth" style={{ marginTop: 6 }} onClick={orderByInitiative}>
+              Ordenar por iniciativa
+            </button>
             {tracker.turnOrder.length > 0 && (
               <ol className="session-turn-order-list">
                 {tracker.turnOrder.map((p, i) => (
@@ -377,6 +439,7 @@ export default function SessionGmPanel({
                   >
                     <span className="session-turn-order-label">
                       {i + 1}. {p.label}
+                      {p.initiative != null && <span className="chip chip--tiny">{p.initiative}</span>}
                       {p.ownerUsername && p.ownerUsername !== gmUsername && (
                         <span className="muted small"> ({p.ownerUsername})</span>
                       )}
@@ -409,13 +472,12 @@ export default function SessionGmPanel({
 
           <section className="session-gm-block">
             <h4>Combate (fichas)</h4>
-            <button type="button" className="btn-outline small" onClick={refreshCombatSheets}>Atualizar barras</button>
             <ul className="session-combat-list" style={{ listStyle: "none", padding: 0, marginTop: 8 }}>
               {Object.entries(combatSheets).map(([key, sh]) => (
                 <li key={key} style={{ marginBottom: 10, padding: 8, background: "rgba(0,0,0,0.2)", borderRadius: 8 }}>
-                  <strong>{sh._label || sh.name}</strong>
+                  <strong>{sh.name}</strong>
                   <div className="muted small">
-                    PV {sh.bars?.hp ?? "?"} / {sh.bars?.maxHp ?? "?"} · PE {sh.bars?.inata ?? "?"} · Éter {sh.bars?.ether ?? "?"} · Vigor {sh.bars?.vigor ?? "?"}
+{RESOURCES.map((r) => `${r.label} ${sh.bars?.[r.key] ?? 0}/${resourceMax(r, sh)}`).join(" · ")}
                   </div>
                   <div className="muted small">
                     Efeitos: {(sh.effects || []).map((e) => `${e.name}(${e.tickMode || "?"},${e.rounds || "∞"})`).join(", ") || "—"}
@@ -425,16 +487,20 @@ export default function SessionGmPanel({
                       type="number"
                       className="input-number"
                       style={{ width: 64 }}
-                      placeholder="Dano"
+                      placeholder="Valor"
+                      min={0}
                       value={damageDraft[key] ?? ""}
                       onChange={(e) => setDamageDraft((d) => ({ ...d, [key]: e.target.value }))}
                     />
                     <button
                       type="button"
                       className="btn-danger small"
-                      onClick={() => applyGmDamage(sh._owner, sh.id, damageDraft[key])}
+                      onClick={() => changeHp(key, sh, 1)}
                     >
-                      Aplicar dano
+                      Dano
+                    </button>
+                    <button type="button" className="btn-success small" onClick={() => changeHp(key, sh, -1)}>
+                      Cura
                     </button>
                     <button
                       type="button"
@@ -447,7 +513,7 @@ export default function SessionGmPanel({
                 </li>
               ))}
               {Object.keys(combatSheets).length === 0 && (
-                <li className="muted small">Nenhuma ficha linkada aos tokens. Sincronize a ordem e garanta characterId nos tokens.</li>
+                <li className="muted small">As fichas dos jogadores aparecem aqui depois que você sincronizar a ordem.</li>
               )}
             </ul>
             {combatLog.length > 0 && (
@@ -465,7 +531,7 @@ export default function SessionGmPanel({
           <section className="session-gm-block">
             <h4>Rolagens da mesa</h4>
             <ul style={{ listStyle: "none", padding: 0, maxHeight: 180, overflow: "auto" }}>
-              {sessionRolls.map((r) => (
+              {sessionRolls.filter((r) => r.kind !== "chat").map((r) => (
                 <li key={r.id} style={{ marginBottom: 6, fontSize: 12 }}>
                   <strong>{r.characterName || r.roller}</strong>: {r.diceString} → <strong>{r.total}</strong>
                   {r.attribute && r.attribute !== "puro" ? ` (${r.attribute})` : ""}
@@ -546,13 +612,24 @@ export default function SessionGmPanel({
   );
 }
 
-/** Handout visível para todos quando o mestre publica imagem */
+/** Imagem que o mestre mostra para todos; cada jogador pode fechar a sua. */
 export function SessionHandoutOverlay({ session }) {
-  const url = session?.roundTracker?.activeHandoutUrl;
-  if (!url) return null;
+  const { activeHandoutUrl: url, activeHandoutAt: at } = session?.roundTracker || {};
+  const [closedAt, setClosedAt] = useState(null);
+  const open = !!url && closedAt !== (at || url);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => e.key === "Escape" && setClosedAt(at || url);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, at, url]);
+
+  if (!open) return null;
   return (
-    <div className="session-handout-overlay">
-      <img src={url} alt="Handout" className="session-handout-img" />
+    <div className="session-handout-overlay" onClick={() => setClosedAt(at || url)}>
+      <img src={url} alt="Imagem mostrada pelo mestre" className="session-handout-img" />
+      <button type="button" className="btn-outline session-handout-close">Fechar</button>
     </div>
   );
 }
@@ -563,7 +640,7 @@ export function SessionPublicReminder({ session }) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    if (!pub?.text) return;
+    if (!pub?.text || Date.now() - pub.at > 8000) return;
     setVisible(true);
     const t = setTimeout(() => setVisible(false), 8000);
     return () => clearTimeout(t);

@@ -137,3 +137,12 @@ export function formatTurnBadge(tracker) {
   }
   return `Rod. ${t.currentRound} · ${current.label} (${t.currentTurnIndex + 1}/${total})`;
 }
+
+/** Ordena pela iniciativa (maior primeiro; empate mantém a ordem) e recomeça da rodada 1. */
+export function applyInitiative(tracker, scores) {
+  const t = normalizeRoundTracker(tracker);
+  const turnOrder = t.turnOrder
+    .map((p) => ({ ...p, initiative: scores[p.id] ?? 0 }))
+    .sort((a, b) => b.initiative - a.initiative);
+  return { ...t, turnOrder, currentRound: 1, currentTurnIndex: 0 };
+}

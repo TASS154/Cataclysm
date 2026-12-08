@@ -7,6 +7,7 @@ import {
   deleteGmLibraryItem,
   readFileAsDataUrl,
 } from "../services/gmLibraryService";
+import { confirmDialog } from "../ui/feedback";
 import "./GmLibraryPage.css";
 
 function LibrarySection({ type, label, username, accept, isAudio }) {
@@ -96,8 +97,8 @@ function LibrarySection({ type, label, username, accept, isAudio }) {
               <button
                 type="button"
                 className="btn-danger small fullwidth"
-                onClick={() => {
-                  if (window.confirm(`Remover "${item.name}"?`)) {
+                onClick={async () => {
+                  if (await confirmDialog(`Remover "${item.name}"?`, { confirmLabel: "Remover", danger: true })) {
                     deleteGmLibraryItem(username, type, item.id);
                   }
                 }}

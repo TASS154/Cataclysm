@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { notifyError } from "../ui/feedback";
 import {
   CORE_STATS,
   STAT_LABELS,
@@ -116,15 +117,15 @@ export default function LevelUpRitual({
 
   const startRolling = () => {
     if (requireInitialInInfo && !CORE_STATS.includes(initialStat)) {
-      alert("Defina o atributo inicial na aba INFO antes do level-up.");
+      notifyError("Defina o atributo inicial na aba INFO antes do level-up.");
       return;
     }
     if (!autoKey) {
-      alert("Escolha o atributo inicial antes de confirmar o level-up.");
+      notifyError("Escolha o atributo inicial antes de confirmar o level-up.");
       return;
     }
     if (remaining > 0) {
-      alert(`Ainda restam ${remaining} ponto(s) para distribuir.`);
+      notifyError(`Ainda restam ${remaining} ponto(s) para distribuir.`);
       return;
     }
     if (onInitialStatChange && chosenInitial !== initialStat) {

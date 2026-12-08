@@ -1,7 +1,36 @@
 /** Versão exibida no badge de novidades (login). Incremente a cada release. */
-export const APP_CHANGELOG_VERSION = "2.2.2";
+export const APP_CHANGELOG_VERSION = "3.0.0";
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: "3.0.0",
+    date: "2026-12-08",
+    title: "Visual novo, mesa em tempo real e sistemas próprios",
+    sections: [
+      {
+        heading: "Novidades",
+        items: [
+          "Aba Mesa: conversa e rolagens de todos na mesma lista. Escreva /r 2d6+3 para rolar pela conversa.",
+          "Dados: d100, vantagem, fórmula livre, rolagem secreta e atalhos salvos na ficha.",
+          "Mapa: arraste e aproxime com mouse ou dedos, vida nos tokens, destaque de quem está na vez e dois cliques para apontar um lugar.",
+          "Mestre: ordem por iniciativa, dano e cura com a vida atual à vista, duplicar inimigos e pintar a névoa arrastando.",
+          "Cada RPG pode ter nome, cores, atributos, barras, iniciativa e críticos próprios.",
+          "No celular, uma barra embaixo troca entre ficha, mapa, dados e mesa.",
+        ],
+      },
+      {
+        heading: "Correções",
+        items: [
+          "A ficha aberta do jogador mostra na hora o dano dado pelo mestre e não o desfaz mais ao salvar.",
+          "Os botões − e + das barras não perdem mais o último clique.",
+          "Cancelar o descanso não aplica mais um descanso curto.",
+          "Recarregar a página não tira mais você da conta.",
+          "Errar o nome no login não cria mais uma conta nova sem perguntar.",
+          "Ficha apagada por engano pode ser recuperada em «Desfazer».",
+        ],
+      },
+    ],
+  },
   {
     version: "2.2.2",
     date: "2026-06-22",

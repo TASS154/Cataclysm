@@ -251,6 +251,7 @@ export async function updateSession(sessionId, data) {
   if (data.selectedSoundIds !== undefined) update.selectedSoundIds = data.selectedSoundIds;
   if (data.roundTracker !== undefined) update.roundTracker = data.roundTracker;
   if (data.lastAirBreak !== undefined) update.lastAirBreak = data.lastAirBreak;
+  if (data.lastPing !== undefined) update.lastPing = data.lastPing;
   if (Object.keys(update).length === 0) return;
   await updateDoc(sessionRef, update);
 }
@@ -288,28 +289,59 @@ export function subscribeTokens(sessionId, callback) {
   });
 }
 
+/** Célula livre mais perto de (x, y), para um token novo não cobrir outro. */
+export function nearestFreeCell(x, y, tokens, width, height) {
+  const taken = (cx, cy) =>
+    tokens.some((t) => cx >= t.x && cx < t.x + (t.width || 1) && cy >= t.y && cy < t.y + (t.height || 1));
+  for (let r = 0; r < Math.max(width, height); r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const cx = x + dx;
+        const cy = y + dy;
+        if (cx >= 0 && cy >= 0 && cx < width && cy < height && !taken(cx, cy)) return { x: cx, y: cy };
+      }
+    }
+  }
+  return { x, y };
+}
+
 export async function addToken(sessionId, data) {
   const tokensCol = collection(db, SESSIONS_COLLECTION, sessionId, TOKENS_SUBCOLLECTION);
+  const mapIndex = Number(data.mapIndex) || 0;
+  const [session, existing] = await Promise.all([getDoc(doc(db, SESSIONS_COLLECTION, sessionId)), getDocs(tokensCol)]);
+  const map = session.data() || {};
+  const cell = nearestFreeCell(
+    Number(data.x) || 0,
+    Number(data.y) || 0,
+    existing.docs.map((d) => d.data()).filter((t) => (Number(t.mapIndex) || 0) === mapIndex),
+    map.mapWidth || 20,
+    map.mapHeight || 15
+  );
   const ref = await addDoc(tokensCol, {
     ownerUsername: data.ownerUsername,
     characterId: data.characterId,
     characterName: data.characterName || "Personagem",
-    x: Number(data.x) ?? 0,
-    y: Number(data.y) ?? 0,
+    ...cell,
     width: Math.max(1, Number(data.width) || 1),
     height: Math.max(1, Number(data.height) || 1),
     color: data.color || "#6b7280",
-    mapIndex: Number(data.mapIndex) ?? 0,
+    mapIndex,
+    image: data.image || "",
+    ...(data.maxHp ? { hp: Number(data.hp ?? data.maxHp), maxHp: Number(data.maxHp) } : {}),
   });
   return ref.id;
 }
 
-export async function updateTokenPosition(sessionId, tokenId, data) {
+export async function updateToken(sessionId, tokenId, data) {
   const tokenRef = doc(db, SESSIONS_COLLECTION, sessionId, TOKENS_SUBCOLLECTION, tokenId);
   const update = {};
   if (data.x !== undefined) update.x = Number(data.x);
   if (data.y !== undefined) update.y = Number(data.y);
   if (data.color !== undefined) update.color = String(data.color);
+  if (data.characterName !== undefined) update.characterName = String(data.characterName);
+  if (data.hp !== undefined) update.hp = Math.max(0, Number(data.hp) || 0);
+  if (data.maxHp !== undefined) update.maxHp = Math.max(0, Number(data.maxHp) || 0);
   if (data.width !== undefined) update.width = Math.max(1, Number(data.width) || 1);
   if (data.height !== undefined) update.height = Math.max(1, Number(data.height) || 1);
   if (Object.keys(update).length === 0) return;
@@ -349,6 +381,7 @@ export function subscribeAreas(sessionId, callback) {
         anchoredTo: data.anchoredTo || null,
         zoneEffect: data.zoneEffect || null,
         kind: data.kind || "area",
+        mapIndex: data.mapIndex ?? null,
       };
     });
     callback(areas);
@@ -367,6 +400,7 @@ export async function addArea(sessionId, data) {
     anchoredTo: data.anchoredTo || null,
     zoneEffect: data.zoneEffect || null,
     kind: data.kind || "area",
+    mapIndex: data.mapIndex ?? null,
   });
   return ref.id;
 }

@@ -2,9 +2,13 @@
 :root[data-theme="dark"] {
   --bg-0: #0b1220;
   --bg-1: #0f1724;
-  --panel: rgba(38,50,56,0.65);
+  --panel: #151e2d;
+  --raised: #1d283a;
+  --gold: #facc15;
+  --accent: #8b6cf0;
+  --accent-2: #22b8cf;
   --muted: #9aa3ad;
-  --accent-indigo: #6b46c1;
+  --accent-indigo: var(--accent);
   --accent-emerald: #10b981;
   --danger: #ef4444;
   --white: #e6eef6;
@@ -22,9 +26,13 @@
 :root[data-theme="light"] {
   --bg-0: #f8fafc;
   --bg-1: #f1f5f9;
-  --panel: rgba(255,255,255,0.9);
+  --panel: #ffffff;
+  --raised: #f1f4f9;
+  --gold: #a16207;
+  --accent: #5b4bd6;
+  --accent-2: #0c8599;
   --muted: #64748b;
-  --accent-indigo: #6366f1;
+  --accent-indigo: var(--accent);
   --accent-emerald: #10b981;
   --danger: #ef4444;
   --white: #0f172a;
@@ -43,10 +51,10 @@
 body {
   background: var(--bg-0);
   color: var(--text-primary);
-  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
 html {
+  overflow-x: clip;
   min-height: 100%;
   margin: 0;
   font-family: Inter, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -78,3 +86,10 @@ body, html, #root {
   background-attachment: fixed;
 }
 
+
+:root {
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --spring: cubic-bezier(0.34, 1.4, 0.5, 1);
+}
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="light"] { color-scheme: light; }

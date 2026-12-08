@@ -25,7 +25,15 @@ src/systems/
    ```
 4. Ative-o de um destes jeitos:
    - para todos (build): crie um arquivo `.env` com `VITE_RPG_SYSTEM=meu-rpg`, ou mude `DEFAULT_SYSTEM`;
-   - só no seu navegador (para testar): no console, `localStorage.rpgSystem = "meu-rpg"` e recarregue.
+   - só no seu navegador (para testar): escolha em "Sistema de regras" na tela de login.
+
+## Testar sem Firebase
+
+`npm run dev:local` guarda tudo no navegador (localStorage), sem tocar em nenhum banco. Abas do mesmo navegador se enxergam, então dá para abrir uma como mestre (nome começando com "mestre") e outra como jogador. Desmarque "Continuar conectado" para usar dois nomes ao mesmo tempo.
+
+Para usar o seu próprio projeto do Firebase, copie `.env.example` para `.env` e preencha as chaves `VITE_FIREBASE_*`. Sem isso, o app usa o banco do Cataclysm.
+
+`npm test` confere as fórmulas de dados e a sincronização das fichas.
 
 ## Formato do pacote
 
@@ -33,7 +41,15 @@ src/systems/
 export default {
   id: "meu-rpg",                 // obrigatório, único, sem espaços
   name: "Meu RPG",               // aparece no título da aba, em "Novidades do …" e na importação de fichas
-  description: "…",              // opcional
+  description: "…",              // opcional; aparece no login
+  theme: { accent: "#0f9f8f", accent2: "#2f7fd6" }, // opcional: cores de destaque
+  dice: {
+    initiative: "1d20+DES",      // fórmula do botão Iniciativa; aceita rótulos de atributo (padrão: "1d20")
+    criticals: {                 // texto exibido conforme o número natural do d20 (padrão: nenhum)
+      20: { title: "Acerto crítico", detail: "Role os dados de dano duas vezes." },
+    },
+    isAirBreak: (total) => false, // regra do Cataclysm: avisa o mestre quando devolve true
+  },
   lore: {
     title: "Lore",               // título da página /lore (padrão: "Lore")
     subtitle: "",                // texto abaixo do título
@@ -112,6 +128,7 @@ Compatibilidade: as chaves (`key`, `maxKey`) são as mesmas gravadas no Firestor
 Já vêm do pacote:
 
 - nome do sistema (título da aba, "Novidades do …", texto de importação de fichas);
+- cores de destaque, fórmula de iniciativa, críticos e Air Break;
 - página de regras (título, subtítulo, seções e destaques);
 - página de lore (título, subtítulo e seções);
 - **ficha (etapa 2):** atributos e rótulos, atributos principais, migração de fichas antigas, barras de recurso (rótulo, cor, máximo, edição), CA e outros valores derivados, overheat, regeneração por turno, descanso curto/longo, máximos por nível no level-up e drenos de efeitos.
@@ -121,13 +138,12 @@ Ainda estão fixos no código, previstos para as próximas etapas:
 - perícias: o app não tem perícias separadas hoje; quando houver, entram em `sheet.skills`;
 - custos de habilidade (tipo inata/magia/arte → barra PE/Éter/Vigor) em `AbilityCard.jsx` e `CharacterSheet.jsx`, e `MAGIC_FIELDS` em `rampageRules.js`;
 - level-up: dados de PV (d12 por nível + ΔFIS), 3 pontos livres, nível 10 de "ficha em campanha" (`rampageRules.js`, `LevelUpRitual.jsx`);
-- rolagens: críticos 1/2/19/20, Air Break (múltiplo de 7), ferimentos 25/50/75% e dicas (`critEffect`, `isAirBreak`, `woundTier`, `tipText`);
-- foco (Inspiração/Certeza) e as regras de descanso longo em `App.jsx`;
+- ferimentos 25/50/75% e dicas (`woundTier`, `tipText`), e o destaque verde/vermelho do 20 e do 1 natural;
+- foco (Inspiração/Certeza) e as regras de descanso longo em `App.jsx` e `sheetModel.js`;
 - raios do Kaka (`userPersonalizations.js`, gasta PE fixo);
 - inventário e habilidades (`Inventory.jsx`, `AbilityCard.jsx`);
 - efeitos de zona, mapa e rodadas (`src/utils/zoneEffects.js`, `mapAreas.js`, `roundTracker.js`);
-- tema visual (`src/styles/themes.css`) e o changelog (`src/data/changelogData.js`);
-- um seletor de sistema na interface.
+- as demais cores (`src/styles/themes.css`) e o changelog (`src/data/changelogData.js`).
 
 ## Decisões registradas
 

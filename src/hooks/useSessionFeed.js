@@ -1,0 +1,28 @@
+import { useEffect, useMemo, useState } from "react";
+import { subscribeSession } from "../services/sessionService";
+import { subscribeSessionRolls } from "../services/sessionRollService";
+
+/** Sessão e mensagens/rolagens da mesa, sem as rolagens secretas que este usuário não deve ver. */
+export function useSessionFeed(sessionId, username) {
+  const [session, setSession] = useState(null);
+  const [entries, setEntries] = useState([]);
+
+  useEffect(() => {
+    setSession(null);
+    setEntries([]);
+    if (!sessionId) return;
+    const stopSession = subscribeSession(sessionId, setSession);
+    const stopRolls = subscribeSessionRolls(sessionId, setEntries, 60);
+    return () => {
+      stopSession();
+      stopRolls();
+    };
+  }, [sessionId]);
+
+  const isGM = !!session && session.gmUsername === username;
+  const feed = useMemo(
+    () => entries.filter((e) => e.visibility !== "gm" || isGM || e.roller === username).reverse(),
+    [entries, isGM, username]
+  );
+  return { session, isGM, feed };
+}

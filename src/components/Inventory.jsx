@@ -536,7 +536,7 @@ export default function Inventory({
       <div className="inventory-list-container">
         <h4>Itens ({filteredInventory.length})</h4>
         <ul className="inventory-list">
-          {filteredInventory.map((item, idx) => {
+          {filteredInventory.map((item) => {
             const actualIndex = inventory.indexOf(item);
             
             return (

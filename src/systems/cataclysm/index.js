@@ -22,4 +22,14 @@ export default {
     highlightPatterns,
   },
   sheet,
+  dice: {
+    criticals: {
+      1: { title: "Falha Crítica", detail: "Consequência grave, temporária ou permanente." },
+      2: { title: "Falha Leve", detail: "Consequência apenas narrativa." },
+      19: { title: "Acerto Crítico (19)", detail: "Dobra os dados de dano." },
+      20: { title: "Acerto Crítico (20)", detail: "Dobra os dados de dano e concede vantagem narrativa significativa." },
+    },
+    // Air Break: total final múltiplo de 7.
+    isAirBreak: (total) => total !== 0 && total % 7 === 0,
+  },
 };

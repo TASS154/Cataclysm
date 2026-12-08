@@ -19,7 +19,7 @@ function applyHighlights(text, patterns) {
       while ((m = regex.exec(text)) !== null) {
         ranges.push({ start: m.index, end: m.index + m[0].length, type });
       }
-    } catch (_) {
+    } catch {
       // padrão inválido ignorado
     }
   }

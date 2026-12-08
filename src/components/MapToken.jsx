@@ -1,0 +1,51 @@
+import React, { useState } from "react";
+import { VitalBar } from "./VitalsStrip";
+
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+/** Token do mapa. `health` é { value, max } ou null quando este usuário não pode ver a vida. */
+export default function MapToken({ token, x, y, cell, draggable, dragging, active, health, onPointerDown, onMenu, onStep }) {
+  const [brokenImage, setBrokenImage] = useState("");
+  const w = Math.max(1, Number(token.width) || 1);
+  const h = Math.max(1, Number(token.height) || 1);
+  const name = token.characterName || "?";
+  const down = health && health.max > 0 && health.value <= 0;
+  return (
+    <div
+      className={`map-token ${draggable ? "map-token--draggable" : ""} ${dragging ? "map-token--dragging" : ""} ${
+        active ? "map-token--active" : ""
+      } ${down ? "map-token--down" : ""}`}
+      style={{ width: cell * w, height: cell * h, transform: `translate(${x * cell}px, ${y * cell}px)` }}
+      role="button"
+      tabIndex={0}
+      aria-label={`${name}, coluna ${x + 1}, linha ${y + 1}${active ? ", turno atual" : ""}`}
+      onPointerDown={onPointerDown}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onMenu(e.clientX, e.clientY);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          const rect = e.currentTarget.getBoundingClientRect();
+          onMenu(rect.right, rect.top);
+        } else if (draggable && ARROWS[e.key]) {
+          e.preventDefault();
+          onStep(...ARROWS[e.key]);
+        }
+      }}
+    >
+      <div className="map-token-disc" style={{ "--token": token.color || "#6b7280", fontSize: cell * Math.min(w, h) * 0.34 }}>
+        {token.image && token.image !== brokenImage ? (
+          <img src={token.image} alt="" draggable={false} onError={() => setBrokenImage(token.image)} />
+        ) : (
+          name.slice(0, 2)
+        )}
+      </div>
+      {health && health.max > 0 && (
+        <VitalBar compact label={`Vida de ${name}`} color="bar-red" value={health.value} max={health.max} />
+      )}
+      <span className="map-token-name">{name}</span>
+    </div>
+  );
+}

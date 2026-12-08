@@ -1,0 +1,117 @@
+import React, { useEffect, useRef, useState } from "react";
+import { saveSessionRoll } from "../services/sessionRollService";
+import { attributeResolver, rollFormula } from "../utils/dice";
+import { STAT_LABELS } from "../utils/rampageRules";
+
+const time = (ms) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+function RollEntry({ entry }) {
+  const natural = entry.natural === 20 ? "max" : entry.natural === 1 ? "min" : "";
+  return (
+    <div className={`feed-roll ${natural ? `feed-roll--${natural}` : ""}`}>
+      <span>
+        {entry.diceString}
+        <small>
+          {(entry.results || []).map((v, i) => (
+            <span key={i} className={entry.dropped?.[i] ? "is-dropped" : ""}>
+              {v}
+            </span>
+          ))}
+          {entry.modifier ? <span>{entry.modifier > 0 ? `+${entry.modifier}` : entry.modifier}</span> : null}
+        </small>
+      </span>
+      <strong>{entry.total}</strong>
+    </div>
+  );
+}
+
+/** Conversa e rolagens da sessão. "/r 2d6+3" rola direto pelo chat. */
+export default function SessionFeed({ sessionId, feed, username, sheet, stats, isGM, visible }) {
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+  const listRef = useRef(null);
+  const atEndRef = useRef(true);
+
+  useEffect(() => {
+    const el = listRef.current;
+    if (el && visible && atEndRef.current) el.scrollTop = el.scrollHeight;
+  }, [feed, visible]);
+
+  const send = (e) => {
+    e.preventDefault();
+    const message = text.trim().slice(0, 1000);
+    if (!message) return;
+    const author = {
+      roller: username,
+      characterId: sheet?.id || null,
+      characterName: isGM ? "Mestre" : sheet?.id ? sheet.name : username,
+      visibility: "all",
+    };
+    const command = message.match(/^\/(?:r|rolar)\s+(.+)$/i);
+    if (command) {
+      const roll = rollFormula(command[1], attributeResolver(stats, STAT_LABELS));
+      if (roll.error) {
+        setError(roll.error);
+        return;
+      }
+      saveSessionRoll(sessionId, {
+        ...author,
+        kind: "roll",
+        diceString: roll.formula,
+        results: roll.dice.map((d) => d.value),
+        dropped: roll.dice.map((d) => d.dropped),
+        natural: roll.natural,
+        modifier: roll.modifier,
+        total: roll.total,
+        attribute: "puro",
+      });
+    } else {
+      saveSessionRoll(sessionId, { ...author, kind: "chat", text: message });
+    }
+    atEndRef.current = true;
+    setText("");
+    setError("");
+  };
+
+  return (
+    <div className="feed">
+      <ol
+        className="feed-list"
+        ref={listRef}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          atEndRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+        }}
+      >
+        {feed.length === 0 && <li className="muted">As mensagens e rolagens da mesa aparecem aqui.</li>}
+        {feed.map((entry) => (
+          <li key={entry.id} className={`feed-item ${entry.roller === username ? "feed-item--mine" : ""}`}>
+            <div className="feed-meta">
+              <b>{entry.characterName || entry.roller}</b>
+              {entry.visibility === "gm" && <em>secreta</em>}
+              <time>{time(entry.timestamp)}</time>
+            </div>
+            {entry.kind === "chat" ? <p>{entry.text}</p> : <RollEntry entry={entry} />}
+          </li>
+        ))}
+      </ol>
+      <form className="feed-form" onSubmit={send}>
+        <input
+          className="input-new"
+          value={text}
+          maxLength={1000}
+          aria-label="Mensagem para a mesa"
+          placeholder="Mensagem, ou /r 2d6+3"
+          onChange={(e) => {
+            setText(e.target.value);
+            setError("");
+          }}
+        />
+        <button type="submit" className="btn-primary">
+          Enviar
+        </button>
+      </form>
+      {error && <p className="error-message">{error}</p>}
+    </div>
+  );
+}

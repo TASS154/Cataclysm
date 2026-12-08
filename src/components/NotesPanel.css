@@ -49,8 +49,8 @@
   align-items: flex-start;
   gap: 12px;
   padding: 10px 12px;
-  background: rgba(107, 70, 193, 0.12);
-  border: 1px solid rgba(107, 70, 193, 0.3);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
   border-radius: var(--radius-md);
   color: var(--text-primary);
   font-size: 13px;
@@ -124,9 +124,9 @@
 }
 
 .notes-tag-chip.in-editor {
-  background: rgba(107, 70, 193, 0.18);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
   color: var(--text-primary);
-  border-color: rgba(107, 70, 193, 0.4);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -167,12 +167,12 @@
 
 .notes-list-item:hover {
   border-color: var(--accent-indigo);
-  background: rgba(107, 70, 193, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
 .notes-list-item.selected {
   border-color: var(--accent-indigo);
-  background: rgba(107, 70, 193, 0.15);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
 }
 
 .notes-list-item-row {

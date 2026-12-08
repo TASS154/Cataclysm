@@ -10,6 +10,7 @@ export function UserProvider({ username, children }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- o contexto e o hook ficam juntos de propósito
 export function useUser() {
   const ctx = useContext(UserContext);
   return ctx;

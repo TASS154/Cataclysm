@@ -131,20 +131,15 @@ export function applyTurnRegen(sheet) {
   return s;
 }
 
+/** Texto do pacote para o número natural do d20 (crítico, falha…), ou null. */
 export function critEffect(d20) {
-  const n = Number(d20);
-  if (n === 1) return { code: "crit-fail", title: "Falha Crítica", detail: "Consequência grave, temporária ou permanente." };
-  if (n === 2) return { code: "fail-light", title: "Falha Leve", detail: "Consequência apenas narrativa." };
-  if (n === 19) return { code: "crit-19", title: "Acerto Crítico (19)", detail: "Dobra os dados de dano." };
-  if (n === 20) return { code: "crit-20", title: "Acerto Crítico (20)", detail: "Dobra os dados de dano e concede vantagem narrativa significativa." };
-  return null;
+  return system.dice.criticals[Number(d20)] || null;
 }
 
-/** Air Break: total final múltiplo de 7 (aplica mesmo com crítico). */
-export function isAirBreak(finalTotal, _d20) {
+/** Air Break: regra opcional do pacote sobre o total final (aplica mesmo com crítico). */
+export function isAirBreak(finalTotal) {
   const total = Number(finalTotal);
-  if (!Number.isFinite(total) || total === 0) return false;
-  return total % 7 === 0;
+  return Number.isFinite(total) && !!system.dice.isAirBreak(total);
 }
 
 export function woundTier(damage, maxHp) {
@@ -199,7 +194,6 @@ export function applyLevelUpHp(sheet, fromLevel, toLevel, { fisDelta = 0, rolls:
   if (!s.bars) s.bars = {};
   const stats = migrateStats(s.stats || {});
   s.stats = stats;
-  const steps = Math.max(0, (Number(toLevel) || 0) - (Number(fromLevel) || 0));
   const fisGain = Math.max(0, Math.floor(Number(fisDelta) || 0));
 
   let rolls;

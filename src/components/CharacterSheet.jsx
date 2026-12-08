@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { notifyError } from "../ui/feedback";
 import Tabs from "./Tabs";
 import AbilityCard from "./AbilityCard";
 import Inventory from "./Inventory";
@@ -14,7 +15,6 @@ import {
   normalizeOverheat,
   canSpendResource,
   syncOverheatFlags,
-  clearOverheatIfRecovered,
   normalizeEffect,
 } from "../utils/rampageRules";
 import {
@@ -36,7 +36,7 @@ const TAB_CONFIG = [
   { id: "status", label: "Status", icon: "📊" },
   {
     id: "notes",
-    label: "Anotações do Personagem",
+    label: "Anotações",
     icon: "📝",
     title: "Anotações específicas deste personagem. Para notas pessoais que ficam na sua conta, use 'Notas de Perfil' no menu lateral.",
   },
@@ -151,13 +151,13 @@ export default function CharacterSheet({
           return { ...prev, galleryImages: [...list, img] };
         });
         if (!added) {
-          alert(`Limite de ${MAX_GALLERY_IMAGES} imagens na galeria (para caber no salvamento da ficha).`);
+          notifyError(`Limite de ${MAX_GALLERY_IMAGES} imagens na galeria (para caber no salvamento da ficha).`);
           return;
         }
         setTimeout(() => onSave(), 0);
       } catch (err) {
         console.error(err);
-        alert("Não foi possível processar a imagem.");
+        notifyError("Não foi possível processar a imagem.");
       }
     },
     [onUpdateSheet, onSave]
@@ -258,26 +258,26 @@ export default function CharacterSheet({
   const useAbility = (ability) => {
     const resourceBar = getResourceBar(ability.type);
     if (!resourceBar) {
-      alert("Tipo de habilidade inválido.");
+      notifyError("Tipo de habilidade inválido.");
       return;
     }
 
     const spendKey = resourceBar === "inata" ? "pe" : resourceBar;
     if (!canSpendResource(sheet, spendKey)) {
-      alert("Overheat: este recurso está inutilizável até recuperar pelo menos metade do máximo ou fazer Descanso Longo.");
+      notifyError("Overheat: este recurso está inutilizável até recuperar pelo menos metade do máximo ou fazer Descanso Longo.");
       return;
     }
 
     const baseCost = typeof ability.cost === "number" ? ability.cost : Number(ability.cost) || 0;
     if (baseCost <= 0) {
-      alert("Esta habilidade não tem custo definido.");
+      notifyError("Esta habilidade não tem custo definido.");
       return;
     }
 
     const cost = getEffectiveCost(ability);
     const currentResource = sheet.bars?.[resourceBar] || 0;
     if (currentResource < cost) {
-      alert(`Recurso insuficiente! Você tem ${currentResource} de ${resourceBar === "inata" ? "PE" : resourceBar === "vigor" ? "Vigor" : "Éter"}, mas precisa de ${cost}.`);
+      notifyError(`Recurso insuficiente! Você tem ${currentResource} de ${resourceBar === "inata" ? "PE" : resourceBar === "vigor" ? "Vigor" : "Éter"}, mas precisa de ${cost}.`);
       return;
     }
 
@@ -324,7 +324,7 @@ export default function CharacterSheet({
 
   const handleAddAbility = () => {
     if (!newAbility.title.trim()) {
-      alert("Por favor, insira um nome para a habilidade.");
+      notifyError("Por favor, insira um nome para a habilidade.");
       return;
     }
     
@@ -489,12 +489,12 @@ export default function CharacterSheet({
         const maxAffordable = Math.floor(pe / KAKA_RAY_PE_COST);
         if (maxAffordable > 0) {
           const partial = addRaysSpendingPe(base, maxAffordable);
-          alert(
+          notifyError(
             `${result.error} Adicionados ${maxAffordable} raio(s) (máximo possível).`
           );
           onUpdateSheet(partial.sheet);
         } else {
-          alert(result.error);
+          notifyError(result.error);
           const s = JSON.parse(JSON.stringify(sheet));
           s.rays = prev;
           onUpdateSheet(s);
@@ -523,7 +523,7 @@ export default function CharacterSheet({
     if (sign > 0) {
       const result = addRaysSpendingPe(sheet, amount);
       if (!result.ok) {
-        alert(result.error);
+        notifyError(result.error);
         return;
       }
       onUpdateSheet(result.sheet);
@@ -980,7 +980,7 @@ export default function CharacterSheet({
                 {ALL_STATS.map((k) => {
                   const v = sheet.stats?.[k] ?? 0;
                   const baseVal = Number(v) || 0;
-                  const effVal = Number(effectiveStats[k]) ?? baseVal;
+                  const effVal = Number(effectiveStats[k] ?? baseVal);
                   const modDelta = effVal - baseVal;
                   return (
                     <div key={k} className="stat-cell">
