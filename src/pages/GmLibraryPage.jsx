@@ -7,6 +7,8 @@ import {
   deleteGmLibraryItem,
   readFileAsDataUrl,
 } from "../services/gmLibraryService";
+import PresentationPacks from "../components/PresentationPacks";
+import { isMestreAccount } from "../utils/mestreAccount";
 import { confirmDialog } from "../ui/feedback";
 import "./GmLibraryPage.css";
 
@@ -153,6 +155,12 @@ export default function GmLibraryPage() {
         accept="audio/*"
         isAudio
       />
+      {isMestreAccount(username) && (
+        <section className="gm-lib-section">
+          <h3>Apresentações de chefe</h3>
+          <PresentationPacks username={username} />
+        </section>
+      )}
     </div>
   );
 }

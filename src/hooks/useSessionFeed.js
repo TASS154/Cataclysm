@@ -5,11 +5,11 @@ import { subscribeSessionRolls } from "../services/sessionRollService";
 /** Sessão e mensagens/rolagens da mesa, sem as rolagens secretas que este usuário não deve ver. */
 export function useSessionFeed(sessionId, username) {
   const [session, setSession] = useState(null);
-  const [entries, setEntries] = useState([]);
+  const [entries, setEntries] = useState(null); // null até a primeira leitura
 
   useEffect(() => {
     setSession(null);
-    setEntries([]);
+    setEntries(null);
     if (!sessionId) return;
     const stopSession = subscribeSession(sessionId, setSession);
     const stopRolls = subscribeSessionRolls(sessionId, setEntries, 60);
@@ -22,7 +22,7 @@ export function useSessionFeed(sessionId, username) {
   const isGM = !!session && session.gmUsername === username;
   const feed = useMemo(
     () =>
-      entries
+      (entries || [])
         .filter((e) => {
           if (isGM || e.roller === username) return true;
           return e.visibility === "targets" ? e.targets?.includes(username) : e.visibility !== "gm";
@@ -30,5 +30,5 @@ export function useSessionFeed(sessionId, username) {
         .reverse(),
     [entries, isGM, username]
   );
-  return { session, isGM, feed };
+  return { session, isGM, feed, loaded: entries !== null && !!session };
 }

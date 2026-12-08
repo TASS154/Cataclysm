@@ -1,0 +1,50 @@
+.dice-swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  clip-path: polygon(50% 0, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%);
+  background: var(--accent) center / cover;
+  color: #fff;
+  font-size: 22px;
+}
+.dice-swatch img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dice-swatch b { position: relative; }
+.dice-new-title { margin: 28px 0 10px; font-size: 1.1rem; }
+.dice-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
+.dice-presets button { display: grid; justify-items: center; gap: 8px; padding: 14px 8px; border-radius: var(--radius-md); background: var(--raised); font-size: 14px; }
+
+.dice-editor { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.dice-preview { display: block; width: 100%; height: 240px; }
+.dice-editor-preview { border-radius: var(--radius-lg); background: var(--raised); }
+.dice-editor-fields { display: grid; gap: 14px; }
+.dice-editor-row { display: flex; flex-wrap: wrap; gap: 14px; }
+.dice-editor-row label:last-child { flex: 1 1 130px; }
+.dice-editor-art { grid-column: 1 / -1; min-width: 0; }
+.dice-editor-art h2 { margin: 0 0 10px; font-size: 1.1rem; }
+.dice-editor-art > .segmented { margin-bottom: 8px; overflow-x: auto; }
+.dice-editor-actions { grid-column: 1 / -1; position: sticky; bottom: 0; display: flex; gap: 10px; padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); background: var(--bg-0); }
+
+.draw { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.draw-pad { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: var(--radius-md); background: center / cover; }
+.draw-pad canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.draw-pad svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.draw-outside { fill: var(--bg-0); fill-opacity: 0.72; stroke: #fff; stroke-width: 0.015; }
+.draw-number { fill: none; stroke: #fff; stroke-opacity: 0.55; stroke-width: 0.012; stroke-dasharray: 0.05 0.04; }
+.draw-tools { display: grid; gap: 12px; }
+.draw-tools .segmented { margin: 0; }
+.draw-colors, .draw-stamps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.draw-colors button { width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 2px solid var(--border-color); }
+.draw-colors .input-color { flex: none; width: 48px; }
+.draw-colors [aria-pressed="true"] { box-shadow: 0 0 0 3px var(--accent); }
+.draw-stamps button { width: 40px; height: 40px; padding: 0; border-radius: 8px; background: var(--raised); font-size: 21px; }
+.draw-stamps [aria-pressed="true"] { background: var(--accent); }
+.draw-actions { display: flex; gap: 8px; }
+
+@media (max-width: 720px) {
+  .dice-editor, .draw { grid-template-columns: minmax(0, 1fr); }
+  .dice-preview { height: 190px; }
+}

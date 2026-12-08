@@ -1,0 +1,12 @@
+.library-image { display: block; padding: 0; margin-top: 4px; border-radius: 10px; overflow: hidden; background: var(--raised); }
+.library-image img { display: block; max-width: 100%; max-height: 220px; object-fit: contain; }
+.library-image-full { z-index: 2350; }
+.library-upload { display: block; text-align: center; cursor: pointer; }
+.library-upload input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.library-upload:focus-within { box-shadow: var(--focus-ring); }
+.library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; max-height: 45dvh; overflow-y: auto; }
+.library-grid button { aspect-ratio: 1; padding: 0; overflow: hidden; border-radius: 10px; background: var(--raised); }
+.library-grid img { width: 100%; height: 100%; object-fit: cover; }
+.image-field { display: flex; align-items: center; gap: 8px; }
+.image-field > img { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; }
+.image-field > button { padding: 7px 12px; font-size: 14px; }

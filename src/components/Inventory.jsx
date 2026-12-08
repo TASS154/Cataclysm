@@ -29,6 +29,7 @@ export default function Inventory({
   onUpdateEquipment,
   onUpdateCoins,
   onSave,
+  onGive, // passa um item ou dinheiro para outra pessoa da mesa; só existe numa sessão
 }) {
   const normalizedEquipment = {
     ...DEFAULT_EQUIPMENT,
@@ -397,7 +398,7 @@ export default function Inventory({
         <div className="coins-section">
           {system.sheet.coins.map((c) => (
             <div key={c.key} className="coin-field">
-              <span className="coin-icon">🪙</span>
+              <span className="coin-icon">💰</span>
               <label htmlFor={`coin-${c.key}`}>{c.label}</label>
               <input
                 id={`coin-${c.key}`}
@@ -408,6 +409,11 @@ export default function Inventory({
                 className="input-number coin-input"
                 min="0"
               />
+              {onGive && (
+                <button type="button" className="link-primary" onClick={() => onGive({ name: c.label, coin: c.key })}>
+                  Passar
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -548,6 +554,11 @@ export default function Inventory({
                   )}
                 </div>
                 <div className="item-actions">
+                  {onGive && (
+                    <button type="button" className="link-primary" onClick={() => onGive(item)}>
+                      Passar
+                    </button>
+                  )}
                   <button
                     className="link-primary"
                     onClick={() => handleEditItem(actualIndex)}

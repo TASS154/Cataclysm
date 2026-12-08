@@ -22,6 +22,15 @@ function announceRemoteChanges(before, after) {
   (after.effects || [])
     .filter((e) => !known.has(String(e.id)))
     .forEach((e) => toast(`Novo efeito em ${after.name}: ${e.name}`));
+  const amounts = (s) => {
+    const all = new Map();
+    (s.inventory || []).forEach((i) => all.set(i.name, (all.get(i.name) || 0) + (Number(i.quantity) || 1)));
+    system.sheet.coins.forEach((c) => all.set(c.label, Number(s.coins?.[c.key]) || 0));
+    return all;
+  };
+  const had = amounts(before);
+  const got = [...amounts(after)].map(([name, n]) => [name, n - (had.get(name) || 0)]).filter(([, n]) => n > 0);
+  if (got.length) toast(`${after.name} recebeu ${got.map(([name, n]) => (n > 1 ? `${n}x ${name}` : name)).join(", ")}.`, "success");
 }
 
 /**

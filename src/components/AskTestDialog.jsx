@@ -3,15 +3,18 @@ import { saveSessionRoll } from "../services/sessionRollService";
 import { ALL_STATS, SKILLS, STAT_LABELS, TEST, skillCheck } from "../utils/rampageRules";
 import { notifyError, toast } from "../ui/feedback";
 
-/** O mestre escolhe quem precisa rolar e o quê. `players`: [{ username, name, characterId }]. */
-export default function AskTestDialog({ sessionId, username, players, preselected = [], onClose }) {
+/**
+ * O mestre escolhe quem precisa rolar e o quê. `players`: [{ username, name, characterId }].
+ * `reveal` é o objeto escondido que passa a ser visto por quem tiver sucesso.
+ */
+export default function AskTestDialog({ sessionId, username, players, preselected = [], reveal, onClose }) {
   const ref = useRef(null);
   const [targets, setTargets] = useState(() => (preselected.length ? preselected : players.map((p) => p.username)));
   const [title, setTitle] = useState("");
   const [attribute, setAttribute] = useState(ALL_STATS[0] || "puro");
   const [mode, setMode] = useState("normal");
   const [dc, setDc] = useState("");
-  const [secret, setSecret] = useState(false);
+  const [secret, setSecret] = useState(!!reveal);
 
   useEffect(() => ref.current?.showModal(), []);
 
@@ -34,6 +37,7 @@ export default function AskTestDialog({ sessionId, username, players, preselecte
       dc: Number(dc) || 0,
       secret,
       targets,
+      ...(reveal ? { revealId: reveal.id } : {}),
       characters: Object.fromEntries(players.filter((p) => targets.includes(p.username)).map((p) => [p.username, p.characterId || ""])),
       visibility: secret ? "targets" : "all",
     });
@@ -53,7 +57,8 @@ export default function AskTestDialog({ sessionId, username, players, preselecte
       onClick={(e) => e.target === ref.current && onClose()}
     >
       <form className="ui-dialog-body" onSubmit={send}>
-        <h3 id="ask-test-title">Pedir teste</h3>
+        <h3 id="ask-test-title">{reveal ? "Teste para perceber" : "Pedir teste"}</h3>
+        {reveal && <p className="ui-dialog-message">Quem passar vê “{reveal.name}” no mapa. O pedido não mostra o nome dele.</p>}
         <fieldset className="check-list">
           <legend>Quem rola</legend>
           {players.length === 0 && <p className="muted">Nenhum jogador na sessão ainda.</p>}
@@ -82,7 +87,7 @@ export default function AskTestDialog({ sessionId, username, players, preselecte
                 ))}
               </optgroup>
             )}
-            <option value="puro">Só o dado ({TEST.dice})</option>
+            {!(reveal && TEST.under) && <option value="puro">Só o dado ({TEST.dice})</option>}
           </select>
         </label>
         <label className="ui-dialog-field">
@@ -99,8 +104,8 @@ export default function AskTestDialog({ sessionId, username, players, preselecte
         </label>
         {!TEST.under && (
           <label className="ui-dialog-field">
-            <span>Dificuldade (opcional, só você vê)</span>
-            <input type="number" min={0} className="input-login" value={dc} onChange={(e) => setDc(e.target.value)} />
+            <span>{reveal ? "Dificuldade (só você vê)" : "Dificuldade (opcional, só você vê)"}</span>
+            <input type="number" min={reveal ? 1 : 0} required={!!reveal} className="input-login" value={dc} onChange={(e) => setDc(e.target.value)} />
           </label>
         )}
         <label className="check-line">

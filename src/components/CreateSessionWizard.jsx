@@ -12,7 +12,7 @@ const PARTS = [
   { id: "scenes", label: "Cenas, mapas e trilhas" },
   { id: "media", label: "Imagens, sons e fichas de cada cena" },
   { id: "tokens", label: "Tokens nos lugares" },
-  { id: "areas", label: "Áreas, paredes e névoa" },
+  { id: "areas", label: "Áreas, objetos e névoa" },
 ];
 
 /** Cria uma sessão para abrir agora ou deixar pronta na gaveta. */

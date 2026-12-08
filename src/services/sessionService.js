@@ -18,6 +18,7 @@ import { db } from "../config/firebase";
 import { mergeEntry } from "./campaignService";
 import { deleteRecording } from "./recordingService";
 import { logSessionEvent } from "./sessionRollService";
+import { buildAwards } from "../utils/awards";
 import { buildDiary } from "../utils/diary";
 import { system } from "../systems";
 import { normalizeScene, sceneSwitchPatch } from "../utils/scenes";
@@ -26,6 +27,7 @@ const SESSIONS_COLLECTION = "sessions";
 const TOKENS_SUBCOLLECTION = "tokens";
 const AREAS_SUBCOLLECTION = "areas";
 const ROLLS_SUBCOLLECTION = "rolls";
+const OBJECTS_SUBCOLLECTION = "objects";
 
 /** Uma sessão se encerra depois deste tempo sem ninguém dentro. */
 export const SESSION_IDLE_MS = 6 * 60 * 60 * 1000;
@@ -90,6 +92,12 @@ export function leaveSession(sessionId, username) {
   });
 }
 
+/** Reação de quem está na mesa. Só a última de cada pessoa fica guardada. */
+export const sendReaction = (sessionId, username, reaction) =>
+  updateDoc(doc(db, SESSIONS_COLLECTION, sessionId), {
+    [`reactions.${presenceKey(username)}`]: { ...reaction, by: username, at: Date.now() },
+  });
+
 const openSessionsQuery = () => query(collection(db, SESSIONS_COLLECTION), where("shelved", "==", false));
 const withId = (d) => ({ id: d.id, ...d.data() });
 
@@ -132,7 +140,7 @@ async function deleteSubcollection(sessionId, subName) {
 }
 
 /**
- * Remove sessão e subcoleções (tokens, areas, rolls).
+ * Remove sessão e subcoleções (tokens, áreas, rolagens e objetos).
  */
 export async function deleteSessionFully(sessionId) {
   if (!sessionId) return;
@@ -140,6 +148,7 @@ export async function deleteSessionFully(sessionId) {
     deleteSubcollection(sessionId, TOKENS_SUBCOLLECTION),
     deleteSubcollection(sessionId, AREAS_SUBCOLLECTION),
     deleteSubcollection(sessionId, ROLLS_SUBCOLLECTION),
+    deleteSubcollection(sessionId, OBJECTS_SUBCOLLECTION),
     deleteRecording(sessionId),
   ]);
   await deleteDoc(doc(db, SESSIONS_COLLECTION, sessionId));
@@ -148,11 +157,26 @@ export async function deleteSessionFully(sessionId) {
 /** Uma sessão de campanha, ou com gravação ainda não guardada, é guardada em vez de apagada. */
 const keepsAfterClosing = (session) => !!(session.campaignId || session.recordingPending);
 
+/** Tudo o que a mesa registrou desde que a sessão foi aberta pela última vez. */
+async function listPlayed(session) {
+  const snap = await getDocs(query(collection(db, SESSIONS_COLLECTION, session.id, ROLLS_SUBCOLLECTION), orderBy("timestamp")));
+  return snap.docs.map((d) => d.data()).filter((e) => e.timestamp >= (session.openedAt || 0));
+}
+
+const awardOptions = (session) => ({ gmUsername: session.gmUsername, under: !!system.dice.rollUnder });
+
+/** Calcula os prêmios e mostra para a mesa. Devolve false se não houve o que premiar. */
+export async function showAwards(session) {
+  const list = buildAwards(await listPlayed(session), awardOptions(session));
+  if (!list.length) return false;
+  await updateSession(session.id, { awards: { list, at: Date.now() } });
+  return true;
+}
+
 async function saveDiary(session) {
   if (!session.campaignId) return;
   const openedAt = session.openedAt || 0;
-  const snap = await getDocs(query(collection(db, SESSIONS_COLLECTION, session.id, ROLLS_SUBCOLLECTION), orderBy("timestamp")));
-  const auto = buildDiary(snap.docs.map((d) => d.data()).filter((e) => e.timestamp >= openedAt));
+  const auto = buildDiary(await listPlayed(session), awardOptions(session));
   if (!auto) return;
   // O id fixo impede diário repetido quando dois aparelhos encerram ao mesmo tempo.
   await mergeEntry(session.campaignId, `${session.id}-${openedAt}`, {
@@ -171,6 +195,8 @@ export function shelveSession(session) {
     shelvedAt: Date.now(),
     used: !!(session.used || session.openedAt),
     music: null,
+    awards: null,
+    presentation: null,
     paused: false,
     pauseRequest: null,
     "recording.active": false,
@@ -204,15 +230,20 @@ export async function purgeExpiredSessions() {
   for (const session of expired) await closeSession(session);
 }
 
-/** Copia tokens e áreas de outra sessão, com as mesmas cenas. */
+/** Copia tokens, áreas e objetos de outra sessão, com as mesmas cenas. Os baús voltam fechados. */
 export async function copySessionContents(fromId, toId, { tokens = true, areas = true } = {}) {
-  const parts = [tokens && TOKENS_SUBCOLLECTION, areas && AREAS_SUBCOLLECTION].filter(Boolean);
+  const parts = [tokens && TOKENS_SUBCOLLECTION, areas && AREAS_SUBCOLLECTION, areas && OBJECTS_SUBCOLLECTION].filter(Boolean);
   for (const part of parts) {
     const snap = await getDocs(collection(db, SESSIONS_COLLECTION, fromId, part));
     for (let i = 0; i < snap.docs.length; i += 400) {
       const batch = writeBatch(db);
       // O mesmo id mantém ligadas as áreas presas a um token.
-      snap.docs.slice(i, i + 400).forEach((d) => batch.set(doc(db, SESSIONS_COLLECTION, toId, part, d.id), d.data()));
+      snap.docs.slice(i, i + 400).forEach((d) =>
+        batch.set(doc(db, SESSIONS_COLLECTION, toId, part, d.id), {
+          ...d.data(),
+          ...(part === OBJECTS_SUBCOLLECTION ? { opened: false, openedAt: 0, visibleTo: [] } : {}),
+        })
+      );
       await batch.commit();
     }
   }
@@ -336,6 +367,8 @@ const PLAIN_FIELDS = [
   "music",
   "soundEffect",
   "handout",
+  "presentation",
+  "awards",
   "campaignId",
   "recording",
   "recordingPending",
@@ -427,6 +460,11 @@ export async function addToken(sessionId, data) {
     ...(data.maxHp ? { hp: Number(data.hp ?? data.maxHp), maxHp: Number(data.maxHp) } : {}),
   });
   return ref.id;
+}
+
+export async function getToken(sessionId, tokenId) {
+  const snap = await getDoc(doc(db, SESSIONS_COLLECTION, sessionId, TOKENS_SUBCOLLECTION, tokenId));
+  return snap.exists() ? { ...snap.data(), id: snap.id } : null;
 }
 
 export async function updateToken(sessionId, tokenId, data) {

@@ -1,3 +1,4 @@
+import { normalizeInventory } from "./loot";
 import { normalizeAbilities, normalizeTraits } from "./sheetIO";
 import {
   EMPTY_STATS,
@@ -104,10 +105,7 @@ export function buildUpdatedSheet(found) {
     characterInfo: found.characterInfo || emptySheet.characterInfo,
     coins: found.coins || emptySheet.coins,
     skills: found.skills || {},
-    // As primeiras fichas guardavam cada item como texto simples.
-    inventory: (found.inventory || []).map((item) =>
-      typeof item === "string" ? { name: item, quantity: 1, description: "", tags: [] } : item
-    ),
+    inventory: normalizeInventory(found.inventory),
     equipment: {
       ...emptySheet.equipment,
       ...(found.equipment || {}),

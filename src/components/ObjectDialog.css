@@ -1,0 +1,37 @@
+.map-object {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 8px;
+  background: none;
+  font-size: 24px;
+  line-height: 1;
+  pointer-events: auto;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.7));
+}
+.map-stage--tool .map-object { pointer-events: none; }
+.map-object:hover, .map-object:focus-visible { background: rgba(255, 255, 255, 0.16); }
+.map-object--open { background: radial-gradient(circle, rgba(251, 191, 36, 0.6), transparent 70%); }
+.map-object--empty { filter: grayscale(1); opacity: 0.6; }
+.map-object--hidden { opacity: 0.55; outline: 2px dashed #fbbf24; outline-offset: -3px; }
+
+.object-icons { display: flex; flex-wrap: wrap; gap: 4px; }
+.object-icons button { width: 40px; height: 40px; padding: 0; border-radius: 8px; background: var(--raised); font-size: 21px; }
+.object-icons [aria-pressed="true"] { background: var(--accent); }
+.object-items { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.object-items legend { padding: 0; margin-bottom: 8px; font-size: 14px; color: var(--text-secondary); }
+.object-item { display: grid; grid-template-columns: minmax(0, 1fr) 72px auto; gap: 6px; }
+.object-item > :last-child { grid-column: 1 / -1; }
+.object-coins { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; }
+.object-loot { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.object-loot li { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--raised); }
+.object-loot span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.object-loot small { display: block; color: var(--muted); }
+.object-loot .input-number { width: 68px; }
+.object-actions { display: flex; gap: 8px; }
+.object-actions button { flex: 1; padding: 8px 10px; font-size: 14px; }

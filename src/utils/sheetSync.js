@@ -50,6 +50,20 @@ function mergeField(base, local, remote) {
   return local;
 }
 
+/** Lista em que os dois mexeram: fica a local, com o que o outro acrescentou e sem o que ele tirou. */
+function mergeList(base, local, remote) {
+  const minus = (list, other) => {
+    const rest = [...other];
+    return list.filter((item) => {
+      const at = rest.findIndex((o) => sameValue(o, item));
+      if (at < 0) return true;
+      rest.splice(at, 1);
+      return false;
+    });
+  };
+  return [...minus(local, minus(base, remote)), ...minus(remote, base)];
+}
+
 export function mergeSheet(base, local, remote) {
   const out = { ...local };
   new Set([...Object.keys(remote), ...Object.keys(base)]).forEach((key) => {
@@ -60,6 +74,10 @@ export function mergeSheet(base, local, remote) {
         sub[k] = mergeField(b[k], local[key][k], remote[key][k]);
       });
       out[key] = sub;
+    } else if (key === "inventory" && [base, local, remote].every((s) => Array.isArray(s[key]))) {
+      // O jogador pode estar mexendo no inventário quando recebe um item.
+      const changed = !sameValue(remote[key], base[key]) && !sameValue(local[key], base[key]) && !sameValue(local[key], remote[key]);
+      out[key] = changed ? mergeList(base[key], local[key], remote[key]) : mergeField(base[key], local[key], remote[key]);
     } else if (key in remote) {
       out[key] = mergeField(base[key], local[key], remote[key]);
     }

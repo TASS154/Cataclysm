@@ -9,3 +9,18 @@
 }
 .dice-canvas.is-on { visibility: visible; }
 .dice-canvas.is-fading { opacity: 0; transition: opacity 0.35s ease; }
+.dice-caption {
+  position: fixed;
+  left: 50%;
+  top: 18%;
+  z-index: 2501;
+  max-width: calc(100vw - 32px);
+  padding: 6px 18px;
+  border-radius: 999px;
+  background: rgba(5, 8, 15, 0.82);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  transform: translateX(-50%);
+  pointer-events: none;
+}

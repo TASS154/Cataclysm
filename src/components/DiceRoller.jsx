@@ -1,7 +1,7 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { MAX_DICE, dieSides, parseFormula, rollDie } from "../utils/dice";
 import { dieTone } from "../dice/rollFx";
-import { DICE_MODES, TUMBLE_MS, getDiceMode, preloadDice, rollDice, setDiceMode } from "../dice/rollDice";
+import { DICE_MODES, TUMBLE_MS, getDiceMode, getShowOthers, preloadDice, rollDice, setDiceMode, setShowOthers, tableDice } from "../dice/rollDice";
 import { getRollHistory, saveRollToHistory } from "../services/rollHistoryService";
 import { saveSessionRoll } from "../services/sessionRollService";
 import { updateSession } from "../services/sessionService";
@@ -54,7 +54,8 @@ function Die({ die, delay, animate }) {
   );
 }
 
-export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, username, sessionId, ref }) {
+/** `diceSet` é o conjunto personalizado em uso, ou null. */
+export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, username, sessionId, diceSet, onOpenSets, ref }) {
   const stats = effectiveStats || sheet?.stats || {};
   const shortcuts = sheet?.diceShortcuts || [];
   const power = sheet?.pendingRollPower || null;
@@ -78,6 +79,7 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
   const [historyFilter, setHistoryFilter] = useState("");
   const settleTimer = useRef(null);
   const [diceMode, setDiceModeState] = useState(getDiceMode);
+  const [showOthers, setShowOthersState] = useState(getShowOthers);
   const [rolling, setRolling] = useState(false);
   const rollingRef = useRef(false);
 
@@ -151,6 +153,7 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
     if (sessionId) {
       saveSessionRoll(sessionId, {
         ...payload,
+        ...tableDice(roll),
         roller: username,
         characterId: who?.id || null,
         characterName: who?.id ? who.name : username,
@@ -203,7 +206,7 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
     const label = `${title ? `${title}: ` : ""}${name}${attrText}`;
     present(roll, { label, attributeKey, who, isCheck: single, target, ...extra });
     if (activePower && onCommitSheet) onCommitSheet((s) => ({ ...s, pendingRollPower: null }));
-    return { ...roll, label };
+    return { ...roll, label, success: target === null ? undefined : roll.total <= target };
   };
 
   const rollSelected = () =>
@@ -217,9 +220,10 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
     return "";
   };
 
-  // Para a ficha e os pedidos do mestre rolarem por aqui.
+  // Para a ficha, os pedidos do mestre e o painel da vez rolarem por aqui.
   useImperativeHandle(ref, () => ({
     rollCheck,
+    rollShortcut,
     isRolling: () => rollingRef.current,
     roll: async (text, label) => {
       const roll = await throwFormula(text);
@@ -297,7 +301,11 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
             ) : result ? (
               <>
                 <span className="dice-stage-label">{result.label}</span>
-                <div className="dice-stage-dice" key={result.id}>
+                <div
+                  className="dice-stage-dice"
+                  key={result.id}
+                  style={diceSet ? { "--die-color": diceSet.color, "--die-ink": diceSet.ink } : undefined}
+                >
                   {result.dice.slice(0, 24).map((d, i) => (
                     <Die key={i} die={d} delay={Math.min(i, 8) * 45} animate={result.animation === "light"} />
                   ))}
@@ -448,6 +456,22 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
                 </button>
               ))}
             </div>
+            <button type="button" className="btn-outline dice-sets-btn" onClick={onOpenSets}>
+              🎨 Personalizar meus dados{diceSet ? `: ${diceSet.name}` : ""}
+            </button>
+            {sessionId && diceMode === "3d" && (
+              <label className="dice-secret">
+                <input
+                  type="checkbox"
+                  checked={showOthers}
+                  onChange={(e) => {
+                    setShowOthers(e.target.checked);
+                    setShowOthersState(e.target.checked);
+                  }}
+                />
+                Ver na minha tela os dados que os outros rolam
+              </label>
+            )}
           </div>
 
           {onCommitSheet && (

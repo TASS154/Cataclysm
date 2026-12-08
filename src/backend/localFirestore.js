@@ -155,6 +155,14 @@ export function writeBatch() {
   };
 }
 
+/** Sem outros aparelhos no banco local, basta ler, e gravar tudo no fim. */
+export async function runTransaction(db, run) {
+  const batch = writeBatch();
+  const result = await run({ get: getDoc, set: batch.set, update: batch.update, delete: batch.delete });
+  await batch.commit();
+  return result;
+}
+
 export const where = (field, op, value) => ({ type: "where", field, op, value });
 export const orderBy = (field, dir = "asc") => ({ type: "orderBy", field, dir });
 export const limit = (count) => ({ type: "limit", count });

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { LibraryImage } from "./LibraryImage";
 import { updateSession } from "../services/sessionService";
 import { switchSystem } from "../services/systemService";
 import { system } from "../systems";
@@ -10,6 +11,17 @@ import "./SessionAlerts.css";
 
 const TURN_MS = 6000;
 const REQUEST_MAX_AGE = 2 * 60 * 60 * 1000;
+const WHISPER_MAX_AGE = 6 * 60 * 60 * 1000;
+/** Sussurros e baús já vistos neste aparelho: recarregar a página não os mostra de novo nem perde os novos. */
+const READ_KEY = "whispersRead";
+
+function loadRead() {
+  try {
+    return JSON.parse(localStorage.getItem(READ_KEY)) || [];
+  } catch {
+    return [];
+  }
+}
 
 /** Com a aba escondida, o aviso também aparece no título dela. */
 function flagTitle(text) {
@@ -24,14 +36,15 @@ function flagTitle(text) {
   document.addEventListener("visibilitychange", restore);
 }
 
-/** Avisos da mesa que valem em qualquer tela da sessão: vez, testes pedidos e pausa. */
-export default function SessionAlerts({ sessionId, session, isGM, username, feed, onRollRequest }) {
+/** Avisos da mesa que valem em qualquer tela da sessão: vez, testes pedidos, sussurros, baús e pausa. */
+export default function SessionAlerts({ sessionId, session, isGM, username, feed, feedVisible, chest, onOpenChest, onReply, onRollRequest }) {
   const [turnShown, setTurnShown] = useState(false);
   const [skipped, setSkipped] = useState([]);
   const [rolling, setRolling] = useState(false);
   const lastTurn = useRef(null);
   const lastPause = useRef(null);
   const lastRequest = useRef(null);
+  const [read, setRead] = useState(loadRead);
 
   const tracker = normalizeRoundTracker(session?.roundTracker);
   const current = getCurrentParticipant(tracker);
@@ -74,6 +87,36 @@ export default function SessionAlerts({ sessionId, session, isGM, username, feed
     chime("request");
     flagTitle("🎲 O mestre pediu um teste");
   }, [requestId]);
+
+  const whisper = feed.find(
+    (e) =>
+      e.kind === "chat" &&
+      e.visibility === "targets" &&
+      e.roller !== username &&
+      e.targets?.includes(username) &&
+      Date.now() - e.timestamp < WHISPER_MAX_AGE &&
+      !read.includes(e.id)
+  );
+  const whisperId = whisper?.id;
+  const markRead = (id) =>
+    setRead((list) => {
+      const next = [...list, id].slice(-200);
+      localStorage.setItem(READ_KEY, JSON.stringify(next));
+      return next;
+    });
+  useEffect(() => {
+    if (!whisperId) return;
+    if (feedVisible) {
+      markRead(whisperId);
+      return;
+    }
+    chime("request");
+    flagTitle("🤫 Sussurro para você");
+  }, [whisperId, feedVisible]);
+
+  // Cada abertura do baú avisa uma vez.
+  const chestKey = chest ? `${chest.id}:${chest.openedAt}` : "";
+  const seeChest = () => markRead(chestKey);
 
   const pauseAt = isGM ? session?.pauseRequest?.at || 0 : 0;
   useEffect(() => {
@@ -151,6 +194,51 @@ export default function SessionAlerts({ sessionId, session, isGM, username, feed
             Rolar
           </button>
           <button type="button" className="icon-btn" aria-label="Dispensar pedido" onClick={() => setSkipped((s) => [...s, request.id])}>
+            ×
+          </button>
+        </div>
+      )}
+      {whisper && !feedVisible && (
+        <div className="session-alert session-alert--whisper" key={whisper.id}>
+          <span>
+            <small>{whisper.characterName || whisper.roller} sussurra para você</small>
+            {whisper.text && <strong>{whisper.text}</strong>}
+            {whisper.imageId && <LibraryImage owner={whisper.roller} id={whisper.imageId} alt="Imagem do sussurro" />}
+          </span>
+          <button
+            type="button"
+            className="btn-outline"
+            onClick={() => {
+              markRead(whisper.id);
+              onReply(whisper.roller);
+            }}
+          >
+            Responder
+          </button>
+          <button type="button" className="btn-primary" onClick={() => markRead(whisper.id)}>
+            Li
+          </button>
+        </div>
+      )}
+      {chest && !read.includes(chestKey) && (
+        <div className="session-alert">
+          <span>
+            <strong>
+              {chest.icon} {chest.name}
+            </strong>
+            <small>Está aberto. Pegue o que quiser.</small>
+          </span>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => {
+              seeChest();
+              onOpenChest(chest.id);
+            }}
+          >
+            Ver
+          </button>
+          <button type="button" className="icon-btn" aria-label="Dispensar aviso" onClick={seeChest}>
             ×
           </button>
         </div>

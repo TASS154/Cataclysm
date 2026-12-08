@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
+import { ImageField, LibraryImage } from "./LibraryImage";
+import { ReactionBar } from "./Reactions";
 import { saveSessionRoll } from "../services/sessionRollService";
 import { dieTone } from "../dice/rollFx";
-import { rollDice } from "../dice/rollDice";
+import { rollDice, tableDice } from "../dice/rollDice";
 import { statResolver } from "../utils/rampageRules";
 
 const time = (ms) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -14,7 +16,11 @@ function RollEntry({ entry }) {
         {entry.diceString}
         <small>
           {(entry.results || []).map((v, i) => (
-            <span key={i} className={entry.dropped?.[i] ? "is-dropped" : ""}>
+            <span
+              key={i}
+              className={`${entry.dropped?.[i] ? "is-dropped" : ""} ${entry.diceSet ? "feed-die" : ""}`}
+              style={entry.diceSet ? { background: entry.diceSet.color, color: entry.diceSet.ink } : undefined}
+            >
               {v}
             </span>
           ))}
@@ -56,10 +62,17 @@ function RequestEntry({ entry, feed, isGM }) {
   );
 }
 
-/** Conversa e rolagens da sessão. "/r 2d6+3" rola direto pelo chat. */
-export default function SessionFeed({ sessionId, feed, username, sheet, stats, isGM, visible }) {
+/**
+ * Conversa e rolagens da sessão. "/r 2d6+3" rola direto pelo chat.
+ * `people` é com quem dá para sussurrar: [{ username, name }]; `to` é quem recebe, ou "" para a mesa toda.
+ */
+export default function SessionFeed({ sessionId, feed, username, sheet, stats, isGM, visible, people, to, onTo }) {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
+  const [imageId, setImageId] = useState("");
+  const recipient = people.find((p) => p.username === to);
+  const nameOf = (name) => people.find((p) => p.username === name)?.name || name;
+  const myName = isGM ? "Mestre" : sheet?.id ? sheet.name : username;
   const listRef = useRef(null);
   const atEndRef = useRef(true);
   const rollingRef = useRef(false);
@@ -72,12 +85,13 @@ export default function SessionFeed({ sessionId, feed, username, sheet, stats, i
   const send = async (e) => {
     e.preventDefault();
     const message = text.trim().slice(0, 1000);
-    if (!message) return;
+    const image = recipient ? imageId : "";
+    if (!message && !image) return;
     const author = {
       roller: username,
       characterId: sheet?.id || null,
-      characterName: isGM ? "Mestre" : sheet?.id ? sheet.name : username,
-      visibility: "all",
+      characterName: myName,
+      ...(recipient ? { visibility: "targets", targets: [recipient.username] } : { visibility: "all" }),
     };
     const command = message.match(/^\/(?:r|rolar)\s+(.+)$/i);
     if (command) {
@@ -92,6 +106,7 @@ export default function SessionFeed({ sessionId, feed, username, sheet, stats, i
       saveSessionRoll(sessionId, {
         ...author,
         kind: "roll",
+        ...tableDice(roll),
         diceString: roll.formula,
         results: roll.dice.map((d) => d.value),
         dropped: roll.dice.map((d) => d.dropped),
@@ -101,7 +116,8 @@ export default function SessionFeed({ sessionId, feed, username, sheet, stats, i
         attribute: "puro",
       });
     } else {
-      saveSessionRoll(sessionId, { ...author, kind: "chat", text: message });
+      saveSessionRoll(sessionId, { ...author, kind: "chat", text: message, ...(image ? { imageId: image } : {}) });
+      setImageId("");
     }
     atEndRef.current = true;
     setText("");
@@ -126,21 +142,38 @@ export default function SessionFeed({ sessionId, feed, username, sheet, stats, i
             <div className="feed-meta">
               <b>{entry.characterName || entry.roller}</b>
               {entry.visibility === "gm" && <em>secreta</em>}
+              {entry.visibility === "targets" && entry.kind !== "request" && (
+                <em>{entry.roller === username || !entry.targets?.includes(username) ? `só para ${entry.targets?.map(nameOf).join(", ")}` : "só para você"}</em>
+              )}
               <time>{time(entry.timestamp)}</time>
             </div>
-            {entry.kind === "chat" && <p>{entry.text}</p>}
+            {entry.kind === "chat" && entry.text && <p>{entry.text}</p>}
+            {entry.imageId && <LibraryImage owner={entry.roller} id={entry.imageId} alt={`Imagem de ${entry.characterName || entry.roller}`} />}
             {entry.kind === "request" && <RequestEntry entry={entry} feed={feed} isGM={isGM} />}
             {entry.kind !== "chat" && entry.kind !== "request" && <RollEntry entry={entry} />}
           </li>
         ))}
       </ol>
-      <form className="feed-form" onSubmit={send}>
+      <ReactionBar sessionId={sessionId} username={username} name={myName} />
+      <div className="feed-to">
+        <select className="select" aria-label="Quem recebe a mensagem" value={recipient ? to : ""} onChange={(e) => onTo(e.target.value)}>
+          <option value="">Para toda a mesa</option>
+          {people.map((p) => (
+            <option key={p.username} value={p.username}>
+              Sussurrar para {p.name}
+            </option>
+          ))}
+        </select>
+        {recipient && <ImageField username={username} value={imageId} onChange={setImageId} />}
+      </div>
+      {recipient && !isGM && recipient.name !== "Mestre" && <small className="muted feed-to-note">O mestre também vê os sussurros.</small>}
+      <form className={`feed-form ${recipient ? "feed-form--whisper" : ""}`} onSubmit={send}>
         <input
           className="input-new"
           value={text}
           maxLength={1000}
           aria-label="Mensagem para a mesa"
-          placeholder="Mensagem, ou /r 2d6+3"
+          placeholder={recipient ? `Só para ${recipient.name}` : "Mensagem, ou /r 2d6+3"}
           onChange={(e) => {
             setText(e.target.value);
             setError("");

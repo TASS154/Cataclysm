@@ -4,20 +4,29 @@ import CharacterSheet from "./CharacterSheet";
 import DiceRoller from "./DiceRoller";
 import ErrorBoundary from "./ErrorBoundary";
 import MapView from "./MapView";
+import MyTurn from "./MyTurn";
+import PresentationStage from "./PresentationStage";
+import { ReactionLayer } from "./Reactions";
 import SessionAlerts from "./SessionAlerts";
+import SessionAwards from "./SessionAwards";
 import SessionFeed from "./SessionFeed";
 import SessionMedia from "./SessionMedia";
 import SessionRecorder from "./SessionRecorder";
 import Tour from "./Tour";
 import VitalsStrip, { VitalBar } from "./VitalsStrip";
+import { useGiving } from "../hooks/useGiving";
+import { useActiveDiceSet, useTableDice } from "../hooks/useTableDice";
 import { useSessionFeed } from "../hooks/useSessionFeed";
 import { useSessionPresence } from "../hooks/useSessionPresence";
 import { requestPause } from "../services/pauseRequest";
 import { joinCampaign } from "../services/campaignService";
-import { createSession } from "../services/sessionService";
+import { revealObject, subscribeObjects } from "../services/objectService";
+import { createSession, subscribeTokens } from "../services/sessionService";
 import { switchSystem } from "../services/systemService";
 import { isMestreAccount } from "../utils/mestreAccount";
-import { RESOURCES, resourceMax, skillCheck, statResolver } from "../utils/rampageRules";
+import { canSeeObject } from "../utils/loot";
+import { sessionPlayers } from "../utils/sessionPlayers";
+import { RESOURCES, TEST, resourceMax, skillCheck, statResolver } from "../utils/rampageRules";
 import { buildUpdatedSheet, getEffectiveStats } from "../utils/sheetModel";
 import { RollContext } from "../context/RollContext";
 import { hasLore, isFromActiveSystem, sheetSystemId, system } from "../systems";
@@ -203,7 +212,9 @@ export default function EditorLayout({
   const characters = store.characters.filter(isFromActiveSystem);
   const foreign = store.characters.filter((c) => !isFromActiveSystem(c));
   const effectiveStats = useMemo(() => getEffectiveStats(sheet), [sheet]);
-  const { session, isGM, feed } = useSessionFeed(sessionId, username);
+  const { session, isGM, feed, loaded } = useSessionFeed(sessionId, username);
+  const diceSet = useActiveDiceSet(username);
+  useTableDice(feed, loaded, username);
   useSessionPresence(sessionId, username, !!session);
   const [content, setContent] = useState(sessionId ? "map" : "sheet");
   const [side, setSide] = useState("dice"); // painel direito: "dice" | "feed"
@@ -213,6 +224,31 @@ export default function EditorLayout({
   const canGm = isMestreAccount(username);
   const hasSheet = !!sheet.id;
   const shelved = characters.filter((c) => c.shelved);
+
+  const inSession = !!session;
+  const [tokens, setTokens] = useState([]);
+  const [objects, setObjects] = useState([]);
+  const [openObjectId, setOpenObjectId] = useState("");
+  const [whisperTo, setWhisperTo] = useState("");
+  useEffect(() => {
+    if (!inSession) return;
+    const stops = [subscribeTokens(sessionId, setTokens), subscribeObjects(sessionId, setObjects)];
+    return () => stops.forEach((stop) => stop());
+  }, [inSession, sessionId]);
+  const players = sessionPlayers(session, tokens);
+  // Com mais de uma ficha na mesa, vale a que está aberta.
+  const myTokens = tokens.filter((t) => t.ownerUsername === username && store.characters.some((c) => c.id === t.characterId));
+  const myToken = myTokens.find((t) => t.characterId === sheet.id) || myTokens[0];
+  const taker = { username, characterId: myToken?.characterId || "", name: myToken?.characterName || username };
+  const people = [
+    ...(session && !isGM ? [{ username: session.gmUsername, name: "Mestre" }] : []),
+    ...players.filter((p) => p.username !== username),
+  ];
+  const give = useGiving({ sessionId, session, username, store, players, myToken: isGM ? null : myTokens.find((t) => t.characterId === sheet.id) });
+  // O baú aberto por último é o que aparece no aviso.
+  const openChest = objects
+    .filter((o) => !isGM && o.kind === "chest" && o.opened && o.items?.length && (o.mapIndex || 0) === (session?.currentMapIndex || 0) && canSeeObject(o, username))
+    .sort((a, b) => b.openedAt - a.openedAt)[0];
 
   const campaignId = session && !session.shelved && !isGM ? session.campaignId : "";
   useEffect(() => {
@@ -241,6 +277,7 @@ export default function EditorLayout({
   const rollCheck = async (options) => {
     const roll = await diceRef.current.rollCheck(options);
     if (roll && !diceVisible) toast(`${roll.label}: ${roll.total}`, "success");
+    return roll;
   };
   const rollFromSheet = {
     resolve: statResolver(effectiveStats),
@@ -248,10 +285,10 @@ export default function EditorLayout({
     rollAttribute: (key) => rollCheck({ attributeKey: key }),
     rollSkill: (key) => rollCheck(skillCheck(key, sheet)),
   };
-  const rollRequest = (request) => {
+  const rollRequest = async (request) => {
     const wanted = characters.find((c) => c.id === request.characters?.[username]);
     const who = wanted && wanted.id !== sheet.id ? buildUpdatedSheet(wanted) : sheet;
-    return rollCheck({
+    const roll = await rollCheck({
       attributeKey: request.attribute,
       bonus: request.skill ? skillCheck(request.skill, who).bonus : 0,
       rollMode: request.mode,
@@ -260,6 +297,11 @@ export default function EditorLayout({
       requestId: request.id,
       gmOnly: request.secret,
     });
+    if (!roll || !request.revealId || !(TEST.under ? roll.success : roll.total >= request.dc)) return;
+    revealObject(sessionId, request.revealId, username).then(
+      () => toast("Você percebeu algo no mapa.", "success"),
+      (err) => console.warn("Objeto não revelado:", err) // o mestre pode ter tirado do mapa
+    );
   };
 
   /** Uma ficha só é aberta com as regras em que foi feita, para os campos dela não se misturarem. */
@@ -288,6 +330,11 @@ export default function EditorLayout({
     if (panel === "main" && view) setContent(view);
     if (panel === "side" && view) setSide(view);
     if (isMobile) window.scrollTo({ top: 0 });
+  };
+
+  const startWhisper = (name) => {
+    setWhisperTo(name);
+    show("side", "feed");
   };
 
   const leaveSession = () => navigate("/", { replace: true });
@@ -334,7 +381,27 @@ export default function EditorLayout({
           isGM={isGM}
           username={username}
           feed={feed}
+          feedVisible={feedVisible}
+          chest={openChest}
+          onOpenChest={(id) => {
+            show("main", "map");
+            setOpenObjectId(id);
+          }}
+          onReply={startWhisper}
           onRollRequest={rollRequest}
+        />
+      )}
+      {session && <ReactionLayer reactions={session.reactions} />}
+      {session && <PresentationStage presentation={session.presentation} owner={session.gmUsername} />}
+      {sessionId && <SessionAwards session={session} username={username} onLeave={leaveSession} />}
+      {session && isMobile && (
+        <MyTurn
+          session={session}
+          username={username}
+          store={store}
+          stats={effectiveStats}
+          roll={rollAbility}
+          rollShortcut={(shortcut) => diceRef.current.rollShortcut(shortcut)}
         />
       )}
       {sessionId && (
@@ -444,6 +511,9 @@ export default function EditorLayout({
           <button type="button" className="menu-item" onClick={() => navigate("/notas")}>
             Notas de perfil
           </button>
+          <button type="button" className="menu-item" onClick={() => navigate("/dados")}>
+            Meus dados
+          </button>
           <button type="button" className="menu-item" onClick={() => navigate("/biblioteca")}>
             Imagens e sons
           </button>
@@ -496,6 +566,11 @@ export default function EditorLayout({
               embedded
               onBack={leaveSession}
               creatures={shelved}
+              objects={objects}
+              openObjectId={openObjectId}
+              onOpenObject={setOpenObjectId}
+              taker={taker}
+              onWhisper={startWhisper}
               onOpenSheet={(id) => {
                 store.selectCharacter(id);
                 show("main", "sheet");
@@ -519,6 +594,7 @@ export default function EditorLayout({
                 onActivateFocus={onActivateFocus}
                 onConvertFocus={onConvertFocus}
                 onUndoLevelUp={onUndoLevelUp}
+                onGive={give}
               />
             </RollContext>
           </div>
@@ -559,6 +635,8 @@ export default function EditorLayout({
             onCommitSheet={hasSheet ? commitSheet : null}
             username={username}
             sessionId={sessionId}
+            diceSet={diceSet}
+            onOpenSets={() => navigate("/dados")}
           />
         </div>
         {sessionId && (
@@ -571,6 +649,9 @@ export default function EditorLayout({
               stats={effectiveStats}
               isGM={isGM}
               visible={feedVisible}
+              people={people}
+              to={whisperTo}
+              onTo={setWhisperTo}
             />
           </div>
         )}

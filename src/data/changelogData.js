@@ -1,7 +1,34 @@
 /** Versão exibida no badge de novidades (login). Incremente a cada release. */
-export const APP_CHANGELOG_VERSION = "3.5.0";
+export const APP_CHANGELOG_VERSION = "3.6.0";
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: "3.6.0",
+    date: "2026-12-08",
+    title: "Dados do seu jeito e mais vida na mesa",
+    sections: [
+      {
+        heading: "Para todos",
+        items: [
+          "Meus dados, no menu: escolha cor e material, desenhe nas faces ou use uma imagem de fundo. Os outros veem os seus dados rolando.",
+          "Reações: toque num emoji e ele sobe do seu token.",
+          "Passe itens e dinheiro para a ficha de outro jogador, ou deixe no mapa.",
+          "Sussurro: na conversa da mesa, escolha uma pessoa e mande texto ou imagem só para ela.",
+          "Prêmios no fim da sessão, guardados também no diário da campanha.",
+          "Minha vez (em teste): no celular, a sua vez abre um painel só com barras, atalhos e habilidades que dá para usar.",
+        ],
+      },
+      {
+        heading: "Para o mestre",
+        items: [
+          "Objetos e baús no mapa, que os jogadores pegam e guardam na ficha. Podem ficar escondidos até alguém passar num teste.",
+          "Apresentações: junte nome, imagem e música para a entrada de um chefe.",
+          "Relógio de tensão, nos lembretes: 4, 6 ou 8 partes, para todos ou só para você.",
+          "A seta de voltar, ao lado do nome, desfaz dano, cura ou efeito.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.5.0",
     date: "2026-12-08",

@@ -33,8 +33,8 @@
   height: 40px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  background: color-mix(in srgb, var(--accent) 34%, var(--panel));
-  color: var(--text-primary);
+  background: var(--die-color, color-mix(in srgb, var(--accent) 34%, var(--panel)));
+  color: var(--die-ink, var(--text-primary));
   border-radius: 9px;
 }
 .die--d4 { clip-path: polygon(50% 0, 100% 92%, 0 92%); border-radius: 0; padding-top: 10px; font-size: 14px; }
@@ -59,6 +59,7 @@
 .dice-roll-btn { flex: 1; padding: 12px; }
 
 .dice-mode > span, .dice-formula label { display: block; margin-bottom: 4px; font-size: 13px; color: var(--text-secondary); }
+.dice-sets-btn { width: 100%; margin: 8px 0; padding: 9px 12px; font-size: 14px; overflow-wrap: anywhere; }
 .dice-formula > div { display: flex; gap: 8px; }
 .dice-formula .input-new { min-width: 0; }
 .dice .error-message { margin: 6px 0 0; }

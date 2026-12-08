@@ -4,7 +4,7 @@ import Tabs from "./Tabs";
 import AbilityCard from "./AbilityCard";
 import Inventory from "./Inventory";
 import { useRoll } from "../context/RollContext";
-import { findDice } from "../utils/dice";
+import { abilityCost, abilityDice, runAbility } from "../utils/abilityUse";
 import { blobToCompressedDataUrl } from "../utils/imageCompress";
 import {
   ABILITY_TYPES,
@@ -21,12 +21,9 @@ import {
   getResource,
   resourceName,
   rollModifier,
-  statResolver,
   resourceMax,
   resourceDefaultMax,
   normalizeOverheat,
-  canSpendResource,
-  syncOverheatFlags,
   normalizeEffect,
 } from "../utils/rampageRules";
 import {
@@ -74,6 +71,7 @@ export default function CharacterSheet({
   onActivateFocus,
   onConvertFocus,
   onUndoLevelUp,
+  onGive,
 }) {
   const roll = useRoll();
   const effectiveStats = effectiveStatsProp || sheet.stats || {};
@@ -241,52 +239,16 @@ export default function CharacterSheet({
     saveFavorites(newFavorites);
   };
 
-  const getEffectiveCost = (ability) => {
-    const baseCost = typeof ability.cost === "number" ? ability.cost : Number(ability.cost) || 0;
-    if (!abilityType(ability.type).fields || !ability.field) return baseCost;
-    const dominant = (sheet.characterInfo || {}).dominantField || "";
-    if (ability.field !== dominant) return baseCost;
-    const discount = system.sheet.fieldDiscount(Number(sheet.level) || 1);
-    return Math.max(0, Math.floor(baseCost * (1 - discount / 100)));
-  };
-
-  const getAbilityDice = (ability) => findDice(ability.damage, statResolver(effectiveStats));
+  const getEffectiveCost = (ability) => abilityCost(sheet, ability);
+  const getAbilityDice = (ability) => abilityDice(ability, effectiveStats);
 
   const useAbility = (ability) => {
-    const dice = getAbilityDice(ability);
-    const baseCost = Number(ability.cost) || 0;
-    const resource = getResource(abilityType(ability.type).resource);
-
-    if (baseCost > 0 && resource && !canSpendResource(sheet, resource.key)) {
-      notifyError("Overheat: este recurso está inutilizável até recuperar pelo menos metade do máximo ou fazer Descanso Longo.");
-      return;
-    }
-
-    const cost = resource ? getEffectiveCost(ability) : 0;
-    const currentResource = Number(sheet.bars?.[resource?.key]) || 0;
-    if (currentResource < cost) {
-      notifyError(`Recurso insuficiente! Você tem ${currentResource} de ${resourceName(resource)}, mas precisa de ${cost}.`);
-      return;
-    }
-
-    // Rola antes de gastar: com dados ainda na mesa, o uso não vale e nada é descontado.
-    if (dice && !onRollAbility(dice, ability.title)) return;
-
-    if (ability.soundUrl) {
-      try {
-        const audio = new Audio(ability.soundUrl);
-        audio.play().catch(() => {});
-      } catch {
-        /* ignore */
-      }
-    }
-    if (cost <= 0) return;
-    let s = JSON.parse(JSON.stringify(sheet));
-    if (!s.bars) s.bars = {};
-    s.bars[resource.key] = Math.max(0, currentResource - cost);
-    s = syncOverheatFlags(s);
-    onUpdateSheet(s);
-    setTimeout(() => onSave(), 0);
+    const commit = (next) => {
+      onUpdateSheet(next);
+      setTimeout(() => onSave(), 0);
+    };
+    const problem = runAbility({ sheet, ability, stats: effectiveStats, roll: onRollAbility, commit });
+    if (problem) notifyError(problem);
   };
 
   const updateAbility = (id, patch) => {
@@ -1285,8 +1247,7 @@ export default function CharacterSheet({
             onUpdateEquipment={(equipment) => onUpdateSheet({ ...sheet, equipment })}
             onUpdateCoins={(coins) => onUpdateSheet({ ...sheet, coins })}
             onSave={onSave}
-            characterId={characterId}
-            username={username}
+            onGive={onGive}
           />
         </div>
       )}

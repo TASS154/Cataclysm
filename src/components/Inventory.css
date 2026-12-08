@@ -354,3 +354,4 @@
 .form-row .input-new { flex: 1; }
 .item-description { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .inventory-search-panel .filter-section { flex-wrap: wrap; }
+.coin-field .link-primary { justify-self: start; align-self: flex-start; margin: 0; padding: 4px 0; }

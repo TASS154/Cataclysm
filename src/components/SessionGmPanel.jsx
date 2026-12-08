@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from "react";
+import PresentationPacks from "./PresentationPacks";
 import RecordingPanel from "./RecordingPanel";
+import { ClockFace } from "./TensionClocks";
+import UndoButton from "./UndoButton";
 import { useGmLibrary } from "../hooks/useGmLibrary";
 import { mergeEntry } from "../services/campaignService";
 import { TRACK_MODES, availableMedia, startTrack } from "../utils/scenes";
@@ -28,7 +31,9 @@ import { rollFormula } from "../utils/dice";
 import { applyInitiative } from "../utils/roundTracker";
 import { statResolver } from "../utils/rampageRules";
 import { system } from "../systems";
-import { addSheetEffect, askEffect, changeSheetHp } from "../services/combatActions";
+import { addSheetEffect, askEffect, changeSheetHp, sheetUndoKey } from "../services/combatActions";
+import { applyClocks } from "../services/clockService";
+import { CLOCK_SIZES, isClock } from "../utils/clocks";
 import { notifyError, toast } from "../ui/feedback";
 import "./SessionGmPanel.css";
 
@@ -41,6 +46,7 @@ export default function SessionGmPanel({
   username,
   isGM,
   tokens = [],
+  creatures = [],
   onSessionUpdate,
   onEditScenes,
 }) {
@@ -51,6 +57,8 @@ export default function SessionGmPanel({
   const [reminderTrigger, setReminderTrigger] = useState("round");
   const [reminderAt, setReminderAt] = useState(1);
   const [reminderVisibility, setReminderVisibility] = useState("gm");
+  const [clockSize, setClockSize] = useState(6);
+  const [clockAuto, setClockAuto] = useState("");
   const [sessionRolls, setSessionRolls] = useState([]);
   const [combatSheets, setCombatSheets] = useState({});
   const [combatLog, setCombatLog] = useState([]);
@@ -174,6 +182,7 @@ export default function SessionGmPanel({
       let next = checkReminders(advanced, "turn");
       if (direction > 0 && next.currentRound > tracker.currentRound) {
         next = checkReminders(next, "round");
+        next = applyClocks(next, (r) => r.auto === "round", 1);
       } else if (direction < 0 && next.currentRound < tracker.currentRound) {
         next = checkReminders(next, "round");
       }
@@ -244,7 +253,7 @@ export default function SessionGmPanel({
           id: `rem-${Date.now()}`,
           text,
           triggerType: reminderTrigger,
-          triggerAt: Number(reminderAt) || 1,
+          ...(reminderTrigger === "clock" ? { segments: clockSize, filled: 0, auto: clockAuto } : { triggerAt: Number(reminderAt) || 1 }),
           visibility: reminderVisibility,
           fired: false,
         },
@@ -253,6 +262,11 @@ export default function SessionGmPanel({
     await saveTracker(next);
     setReminderText("");
   };
+
+  const turnClock = (id, amount) =>
+    saveTracker(applyClocks(tracker, (r) => r.id === id, amount)).catch((err) => notifyError("Não foi possível mudar: " + err.message));
+  const removeReminder = (id) =>
+    saveTracker({ ...tracker, reminders: tracker.reminders.filter((r) => r.id !== id) }).catch((err) => notifyError("Não foi possível tirar: " + err.message));
 
   const scene = mapSequence[currentMapIndex];
   const sessionImages = wholeLibrary ? images : availableMedia(images, scene?.imageIds, selectedImageIds);
@@ -430,6 +444,7 @@ export default function SessionGmPanel({
               {Object.entries(combatSheets).map(([key, sh]) => (
                 <li key={key} style={{ marginBottom: 10, padding: 8, background: "rgba(0,0,0,0.2)", borderRadius: 8 }}>
                   <strong>{sh.name}</strong>
+                  <UndoButton target={sheetUndoKey(sh._owner, sh.id)} />
                   <div className="muted small">
 {RESOURCES.map((r) => `${r.label} ${sh.bars?.[r.key] ?? 0}/${resourceMax(r, sh)}`).join(" · ")}
                   </div>
@@ -504,8 +519,25 @@ export default function SessionGmPanel({
               <select className="input-login" value={reminderTrigger} onChange={(e) => setReminderTrigger(e.target.value)}>
                 <option value="round">Na rodada</option>
                 <option value="turn">No turno global</option>
+                <option value="clock">Relógio que enche</option>
               </select>
-              <input type="number" className="input-login" min={1} value={reminderAt} onChange={(e) => setReminderAt(e.target.value)} />
+              {reminderTrigger === "clock" ? (
+                <>
+                  <select className="input-login" aria-label="Partes do relógio" value={clockSize} onChange={(e) => setClockSize(Number(e.target.value))}>
+                    {CLOCK_SIZES.map((n) => (
+                      <option key={n} value={n}>
+                        {n} partes
+                      </option>
+                    ))}
+                  </select>
+                  <select className="input-login" aria-label="Como o relógio enche" value={clockAuto} onChange={(e) => setClockAuto(e.target.value)}>
+                    <option value="">Você enche, clicando</option>
+                    <option value="round">Uma parte por rodada</option>
+                  </select>
+                </>
+              ) : (
+                <input type="number" className="input-login" aria-label="Número da rodada ou do turno" min={1} value={reminderAt} onChange={(e) => setReminderAt(e.target.value)} />
+              )}
               <select className="input-login" value={reminderVisibility} onChange={(e) => setReminderVisibility(e.target.value)}>
                 <option value="gm">Só mestre</option>
                 <option value="all">Todos veem</option>
@@ -514,10 +546,27 @@ export default function SessionGmPanel({
             </div>
             <ul className="session-reminder-list">
               {(tracker.reminders || []).map((r) => (
-                <li key={r.id} className={r.fired ? "fired" : ""}>
-                  {r.text} — {r.triggerType === "round" ? "rod." : "turno glob."} {r.triggerAt}
-                  {r.visibility === "all" ? " (todos)" : " (mestre)"}
-                  {r.fired && " ✓"}
+                <li key={r.id} className={`reminder-row ${r.fired ? "fired" : ""}`}>
+                  {isClock(r) && <ClockFace segments={r.segments} filled={r.filled} />}
+                  <span>
+                    {r.text}
+                    {isClock(r) ? ` — ${r.filled}/${r.segments}` : ` — ${r.triggerType === "round" ? "rod." : "turno glob."} ${r.triggerAt}`}
+                    {r.visibility === "all" ? " (todos)" : " (mestre)"}
+                    {r.fired && " ✓"}
+                  </span>
+                  {isClock(r) && (
+                    <>
+                      <button type="button" className="btn-outline small" aria-label={`Esvaziar uma parte de ${r.text}`} disabled={!r.filled} onClick={() => turnClock(r.id, -1)}>
+                        −
+                      </button>
+                      <button type="button" className="btn-outline small" aria-label={`Encher uma parte de ${r.text}`} disabled={r.fired} onClick={() => turnClock(r.id, 1)}>
+                        +
+                      </button>
+                    </>
+                  )}
+                  <button type="button" className="icon-btn" aria-label={`Tirar ${r.text}`} onClick={() => removeReminder(r.id)}>
+                    ×
+                  </button>
                 </li>
               ))}
             </ul>
@@ -540,6 +589,11 @@ export default function SessionGmPanel({
             <button type="button" className="btn-outline small fullwidth" style={{ marginTop: 6 }} onClick={onEditScenes}>
               Editar cenas
             </button>
+          </section>
+
+          <section className="session-gm-block">
+            <h4>Apresentações</h4>
+            <PresentationPacks username={username} session={session} creatures={creatures} />
           </section>
 
           <section className="session-gm-block">

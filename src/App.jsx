@@ -44,6 +44,7 @@ const CampaignsPage = lazy(() => import("./pages/CampaignsPage"));
 const CampaignPage = lazy(() => import("./pages/CampaignPage"));
 const BestiaryPage = lazy(() => import("./pages/BestiaryPage"));
 const RecordingsPage = lazy(() => import("./pages/RecordingsPage"));
+const DiceSetsPage = lazy(() => import("./pages/DiceSetsPage"));
 const SystemsPage = lazy(() => import("./pages/SystemsPage"));
 const SystemEditorPage = lazy(() => import("./pages/SystemEditorPage"));
 
@@ -334,6 +335,7 @@ export default function App() {
           <Route path="/campanhas/:campaignId" element={<CampaignPage onNewSession={openWizard} />} />
           <Route path="/bestiario" element={<BestiaryPage store={store} onDelete={handleDelete} />} />
           {isMestreAccount(username) && <Route path="/gravacoes" element={<RecordingsPage />} />}
+          <Route path="/dados" element={<DiceSetsPage />} />
           <Route path="/sistemas" element={<SystemsPage onBeforeSwitch={store.saveSheet} />} />
           <Route path="/sistemas/:systemId" element={<SystemEditorPage onBeforeSwitch={store.saveSheet} />} />
           <Route path="*" element={<Navigate to="/" replace />} />

@@ -230,7 +230,7 @@
 .map-fog--gm { opacity: 0.5; }
 .map-ruler-dot { fill: #f59e0b; }
 .map-ruler-line { stroke: #f59e0b; stroke-width: 0.1; stroke-linecap: round; }
-.map-ruler-label { position: absolute; left: 12px; bottom: 12px; padding: 6px 12px; border-radius: 8px; background: var(--panel); font-weight: 700; }
+.map-ruler-label { position: absolute; left: 12px; bottom: 68px; padding: 6px 12px; border-radius: 8px; background: var(--panel); font-weight: 700; }
 
 .map-token { position: absolute; left: 0; top: 0; pointer-events: auto; touch-action: none; transition: transform 0.35s var(--ease); outline: none; }
 .map-token--draggable { cursor: grab; }
@@ -284,7 +284,7 @@
 .map-token-menu { width: 252px; max-height: calc(100dvh - 16px); overflow-y: auto; display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--border-color); animation: rise 0.18s var(--ease); }
 .map-token-menu button { padding: 8px 10px; }
 .map-token-menu-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.map-token-menu-head strong { overflow-wrap: anywhere; }
+.map-token-menu-head strong { flex: 1; overflow-wrap: anywhere; }
 .map-token-menu .icon-btn { padding: 2px 8px; }
 .map-token-hp { display: grid; gap: 6px; font-size: 14px; }
 .map-token-hp label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

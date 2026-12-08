@@ -1,3 +1,5 @@
+import { buildAwards } from "./awards";
+
 const day = (ms) => new Date(ms).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
 const unique = (list) => [...new Set(list.filter(Boolean))];
 
@@ -12,7 +14,7 @@ function duration(ms) {
  * Rolagens secretas ficam de fora, porque o mestre pode mostrar o diário aos jogadores.
  * Devolve "" quando nada aconteceu.
  */
-export function buildDiary(entries) {
+export function buildDiary(entries, options) {
   const list = [...entries].sort((a, b) => a.timestamp - b.timestamp);
   const rolls = list.filter((e) => (e.kind === "roll" || e.kind === "initiative") && e.visibility === "all");
   const events = (type) => list.filter((e) => e.kind === "event" && e.type === type).map((e) => e.text);
@@ -36,6 +38,10 @@ export function buildDiary(entries) {
   );
   section("Quem caiu", events("down"));
   section("Níveis", events("level"));
+  section(
+    "Prêmios",
+    buildAwards(list, options).map((a) => `${a.icon} ${a.title}: ${a.who.join(" e ")} (${a.detail})`)
+  );
   if (rolls.length) {
     const best = rolls.reduce((a, b) => (b.total > a.total ? b : a));
     lines.push("", `${rolls.length} rolagens. A maior foi de ${who(best)}: ${best.total} em "${best.diceString}".`);

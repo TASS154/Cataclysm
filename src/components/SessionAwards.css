@@ -1,0 +1,15 @@
+.awards { position: fixed; inset: 0; z-index: 2100; overflow-y: auto; display: grid; padding: 24px 16px; background: radial-gradient(ellipse at 50% 0, color-mix(in srgb, var(--accent) 45%, #070b14), #070b14 75%); color: #fff; animation: fade-in 0.5s ease; }
+.awards > div { width: min(760px, 100%); margin: auto; text-align: center; }
+.awards h2 { margin: 0; font-size: clamp(26px, 6vw, 40px); }
+.awards p { margin: 4px 0 24px; color: rgba(255, 255, 255, 0.7); }
+.awards ul { list-style: none; margin: 0 0 28px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; text-align: left; }
+.awards li { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--radius-lg); background: rgba(255, 255, 255, 0.09); animation: award-in 0.55s var(--spring) both; }
+.awards li i { font-size: 38px; font-style: normal; line-height: 1; }
+.awards li span { min-width: 0; }
+.awards li strong { display: block; font-size: 19px; overflow-wrap: anywhere; }
+.awards li small { color: rgba(255, 255, 255, 0.72); }
+.awards-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.awards .btn-outline { color: #fff; border-color: rgba(255, 255, 255, 0.4); }
+
+@keyframes award-in { from { opacity: 0; transform: translateY(24px) scale(0.92); } }
+@media (prefers-reduced-motion: reduce) { .awards li { animation: fade-in 0.4s ease both; } }

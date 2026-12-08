@@ -1,0 +1,13 @@
+.my-turn { position: fixed; inset: 0 0 var(--nav); z-index: 890; overflow-y: auto; padding: 16px 14px 24px; background: var(--bg-0); animation: rise 0.25s var(--ease); }
+.my-turn header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.my-turn header small { color: #fbbf24; font-weight: 700; }
+.my-turn header button { flex-shrink: 0; }
+.my-turn h2 { margin: 0; font-size: 1.3rem; overflow-wrap: anywhere; }
+.my-turn h3 { margin: 20px 0 8px; font-size: 1rem; }
+.my-turn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.my-turn-grid button { min-height: 64px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--raised); text-align: left; overflow-wrap: anywhere; }
+.my-turn-grid button:active { transform: scale(0.97); }
+.my-turn-grid strong { display: block; }
+.my-turn-grid small { color: var(--muted); }
+.my-turn-pill { position: fixed; right: 12px; bottom: calc(var(--nav) + 12px); z-index: 890; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
+[data-mobile="main"].shell--map .my-turn-pill { bottom: calc(var(--nav) + 176px); }

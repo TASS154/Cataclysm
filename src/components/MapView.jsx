@@ -19,7 +19,7 @@ import {
   closeSession,
   openShelvedSession,
   shelveSession,
-  onlineNames,
+  showAwards,
 } from "../services/sessionService";
 import NotesPanel from "./NotesPanel";
 import SessionGmPanel from "./SessionGmPanel";
@@ -44,10 +44,18 @@ import {
 } from "../utils/userPersonalizations";
 import MapToken from "./MapToken";
 import TokenMenu from "./TokenMenu";
+import ObjectDialog from "./ObjectDialog";
+import ObjectEditor from "./ObjectEditor";
+import { ReactionBar } from "./Reactions";
+import TensionClocks from "./TensionClocks";
 import AskTestDialog from "./AskTestDialog";
 import { fitsSession } from "../systems";
 import { requestPause } from "../services/pauseRequest";
 import { isNpcToken } from "../services/combatActions";
+import { updateObject } from "../services/objectService";
+import { presentToken } from "../services/presentationService";
+import { canSeeObject } from "../utils/loot";
+import { sessionPlayers } from "../utils/sessionPlayers";
 import { useMapViewport } from "../hooks/useMapViewport";
 import { subscribeCharacterSheet } from "../services/characterPatchService";
 import { RESOURCES, resourceMax } from "../utils/rampageRules";
@@ -61,7 +69,19 @@ const HP = RESOURCES.find((r) => r.key === "hp");
 const cellsPath = (cells) => (cells || []).map((c) => `M${c.x} ${c.y}h1v1h-1z`).join("");
 const cellKey = (c) => `${c.x},${c.y}`;
 
-export default function MapView({ embedded = false, onBack, sessionId: sessionIdProp, creatures = [], onOpenSheet }) {
+/** `objects` são as coisas pegáveis da sessão; `taker` é quem recebe o que for pego: { username, characterId, name }. */
+export default function MapView({
+  embedded = false,
+  onBack,
+  sessionId: sessionIdProp,
+  creatures = [],
+  objects = [],
+  openObjectId = "",
+  onOpenObject,
+  taker,
+  onWhisper,
+  onOpenSheet,
+}) {
   const { sessionId: paramSessionId } = useParams();
   const sessionId = sessionIdProp ?? paramSessionId;
   const navigate = useNavigate();
@@ -108,6 +128,9 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
   const [ping, setPing] = useState(null);
   const [sceneDraft, setSceneDraft] = useState(null); // cenas em edição, ou null com o editor fechado
   const [askingTest, setAskingTest] = useState(null); // jogadores já marcados, ou null com o diálogo fechado
+  const [objectDraft, setObjectDraft] = useState(null); // objeto em edição
+  const [movingObject, setMovingObject] = useState(""); // id do objeto que espera um clique no mapa
+  const [revealing, setRevealing] = useState(null); // objeto escondido para o qual se pede um teste
   const areaGeomRef = useRef(null);
   const coneDraftRef = useRef(null);
   const mapRef = useRef(null);
@@ -158,7 +181,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
   const myTokens = visibleTokens.filter((t) => t.ownerUsername === username);
   const hasMyToken = myTokens.length > 0;
 
-  const toolActive = rulerMode || !!areaTool || makuCircleMode || fogMode;
+  const toolActive = rulerMode || !!areaTool || makuCircleMode || fogMode || !!movingObject;
   const viewport = useMapViewport((session?.mapWidth || 20) * CELL, (session?.mapHeight || 15) * CELL, !toolActive);
 
   // Vida nos tokens: o mestre vê a de todos; o jogador, só a dos próprios.
@@ -400,7 +423,17 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
       return;
     }
     if (fogMode) return; // a névoa é pintada arrastando
+    if (movingObject) {
+      setMovingObject("");
+      updateObject(sessionId, movingObject, { ...cell, mapIndex: currentMapIndex }).catch((err) => notifyError("Não foi possível mover: " + err.message));
+      return;
+    }
     if (!areaTool || !isGM) return;
+    if (areaTool === "object" || areaTool === "chest") {
+      setObjectDraft({ kind: areaTool === "chest" ? "chest" : "item", ...cell, mapIndex: currentMapIndex });
+      setAreaTool(null);
+      return;
+    }
     if (areaTool === "freeform") {
       setAreaDraft((prev) => {
         const has = prev.some((c) => c.x === cell.x && c.y === cell.y);
@@ -437,7 +470,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
       setShowAreaNameModal(true);
       return;
     }
-    if (areaTool === "wall" || areaTool === "table" || areaTool === "prop") {
+    if (areaTool === "wall" || areaTool === "table") {
       setAreaDraft((prev) => {
         const has = prev.some((c) => c.x === cell.x && c.y === cell.y);
         if (has) return prev.filter((c) => !(c.x === cell.x && c.y === cell.y));
@@ -538,7 +571,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
         excludeOwnerUsernames,
       };
     }
-    const kind = ["wall", "table", "prop"].includes(areaTool) ? areaTool : areaKind || "area";
+    const kind = ["wall", "table"].includes(areaTool) ? areaTool : areaKind || "area";
     const areaPayload = {
       name: areaName || (kind === "wall" ? "Parede" : "Área"),
       type: areaTool,
@@ -732,6 +765,9 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
       danger: !kept,
     });
     if (!ok) return;
+    // Com prêmios, a sessão só fecha quando o mestre sair da tela deles (ver SessionAwards).
+    const awarded = await showAwards(session).catch((err) => console.error("Prêmios não calculados:", err));
+    if (awarded) return;
     try {
       await closeSession(session);
       toast(kept ? "Sessão guardada na gaveta." : "Sessão encerrada.", "success");
@@ -822,6 +858,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
         <MapToken
           key={token.id}
           token={token}
+          player={token.ownerUsername !== session.gmUsername ? token.ownerUsername : undefined}
           x={x}
           y={y}
           cell={cellSize}
@@ -841,12 +878,29 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
 
   const roundTracker = normalizeRoundTracker(session.roundTracker);
   const currentTurnPlayer = getCurrentParticipant(roundTracker);
-  const players = [...new Set([...tokens.map((t) => t.ownerUsername), ...onlineNames(session)])]
-    .filter((name) => name && name !== session.gmUsername)
-    .map((name) => {
-      const token = visibleTokens.find((t) => t.ownerUsername === name) || tokens.find((t) => t.ownerUsername === name);
-      return { username: name, name: token?.characterName || name, characterId: token?.characterId };
-    });
+  const players = sessionPlayers(session, tokens);
+  const openObject = objects.find((o) => o.id === openObjectId && canSeeObject(o, username, isGM));
+
+  const renderObjects = () =>
+    objects
+      .filter((o) => (Number(o.mapIndex) || 0) === currentMapIndex && canSeeObject(o, username, isGM) && (isGM || visibleCellSet.has(cellKey(o))))
+      .map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          className={`map-object ${o.hidden && isGM ? "map-object--hidden" : ""} ${o.opened ? "map-object--open" : ""} ${
+            o.opened && !o.items?.length ? "map-object--empty" : ""
+          }`}
+          style={{ transform: `translate(${o.x * cellSize}px, ${o.y * cellSize}px)` }}
+          title={o.name}
+          aria-label={`${o.name}, coluna ${o.x + 1}, linha ${o.y + 1}`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={() => onOpenObject(o.id)}
+        >
+          {o.icon}
+        </button>
+      ));
   const menuToken = tokens.find((t) => t.id === tokenMenu.tokenId);
   const isMyTurn =
     !isGM &&
@@ -1096,6 +1150,22 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
               ? () => onOpenSheet(menuToken.sheetId || menuToken.characterId)
               : undefined
           }
+          onWhisper={
+            menuToken.ownerUsername !== username
+              ? () => {
+                  closeTokenMenu();
+                  onWhisper(menuToken.ownerUsername);
+                }
+              : undefined
+          }
+          onPresent={
+            isGM
+              ? () => {
+                  closeTokenMenu();
+                  presentToken(session, menuToken);
+                }
+              : undefined
+          }
           onAskTest={
             isGM && menuToken.ownerUsername !== username
               ? () => {
@@ -1104,6 +1174,40 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
                 }
               : undefined
           }
+        />
+      )}
+      {openObject && (
+        <ObjectDialog
+          key={openObject.id}
+          sessionId={sessionId}
+          session={session}
+          object={openObject}
+          isGM={isGM}
+          players={players}
+          taker={taker}
+          onClose={() => onOpenObject("")}
+          onEdit={() => {
+            setObjectDraft(openObject);
+            onOpenObject("");
+          }}
+          onMove={() => {
+            setMovingObject(openObject.id);
+            onOpenObject("");
+          }}
+          onAskTest={() => {
+            setRevealing(openObject);
+            onOpenObject("");
+          }}
+        />
+      )}
+      {objectDraft && <ObjectEditor sessionId={sessionId} username={username} draft={objectDraft} onClose={() => setObjectDraft(null)} />}
+      {revealing && (
+        <AskTestDialog
+          sessionId={sessionId}
+          username={username}
+          players={players.filter((p) => !(revealing.visibleTo || []).includes(p.username))}
+          reveal={revealing}
+          onClose={() => setRevealing(null)}
         />
       )}
       {askingTest && (
@@ -1162,6 +1266,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
           username={username}
           isGM={isGM}
           tokens={visibleTokens}
+          creatures={creatures}
           onSessionUpdate={setSession}
           onEditScenes={() => setSceneDraft((session.mapSequence?.length ? session.mapSequence : [session]).map(normalizeScene))}
         />
@@ -1250,7 +1355,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
               Configurar mapa
             </button>
             {!areaTool ? (
-              <select className="input-login" style={{ width: "auto" }} value="" onChange={(e) => { const v = e.target.value; if (v) { setAreaTool(v); setAreaDraft([]); setAreaDraftCenter(null); setAreaKind(v === "wall" || v === "table" || v === "prop" ? v : "area"); } }}>
+              <select className="input-login" style={{ width: "auto" }} value="" onChange={(e) => { const v = e.target.value; if (v) { setAreaTool(v); setAreaDraft([]); setAreaDraftCenter(null); setAreaKind(v === "wall" || v === "table" ? v : "area"); } }}>
                 <option value="">Área / objeto...</option>
                 <option value="circle">Círculo (diâmetro)</option>
                 <option value="circleRadius">Círculo (centro em token + raio)</option>
@@ -1258,7 +1363,8 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
                 <option value="freeform">Desenho livre</option>
                 <option value="wall">Parede (obscura visão)</option>
                 <option value="table">Mesa / obstáculo</option>
-                <option value="prop">Prop / grupo</option>
+                <option value="object">Objeto que dá para pegar</option>
+                <option value="chest">Baú de recompensas</option>
               </select>
             ) : (
               <>
@@ -1267,7 +1373,8 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
                   {areaTool === "circleRadius" && "Clique no mapa (ou use token) + raio"}
                   {areaTool === "cone" && "Cone: origem + direção"}
                   {areaTool === "freeform" && "Livre: clique nas células"}
-                  {(areaTool === "wall" || areaTool === "table" || areaTool === "prop") && "Clique células; depois Concluir"}
+                  {(areaTool === "wall" || areaTool === "table") && "Clique células; depois Concluir"}
+                  {(areaTool === "object" || areaTool === "chest") && "Clique onde ele fica"}
                 </span>
                 {areaTool === "circleRadius" && (
                   <>
@@ -1280,7 +1387,7 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
                     <input type="number" className="input-login" style={{ width: 64 }} min={1} value={areaRadius} onChange={(e) => setAreaRadius(e.target.value)} title="Raio" />
                   </>
                 )}
-                {(areaTool === "freeform" || areaTool === "wall" || areaTool === "table" || areaTool === "prop") && (
+                {(areaTool === "freeform" || areaTool === "wall" || areaTool === "table") && (
                   <button type="button" className="btn-primary" onClick={finishFreeformArea}>Concluir desenho</button>
                 )}
                 <button type="button" className="btn-secondary" onClick={() => { setAreaTool(null); setAreaDraft([]); setAreaDraftCenter(null); setShowAreaNameModal(false); }}>Cancelar</button>
@@ -1289,6 +1396,14 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
             <button type="button" className={fogMode ? "btn-primary" : "btn-outline"} onClick={() => setFogMode((v) => !v)}>
               {fogMode ? "Concluir névoa" : "Névoa"}
             </button>
+            {movingObject && (
+              <>
+                <span className="muted">Clique no novo lugar do objeto.</span>
+                <button type="button" className="btn-secondary" onClick={() => setMovingObject("")}>
+                  Cancelar
+                </button>
+              </>
+            )}
             {fogMode && (
               <>
                 <span className="muted">Arraste para cobrir; comece numa célula coberta para revelar.</span>
@@ -1382,7 +1497,10 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
               />
             )}
           </svg>
-          <div className="map-tokens-layer">{renderTokens()}</div>
+          <div className="map-tokens-layer">
+            {renderObjects()}
+            {renderTokens()}
+          </div>
           {ping && (ping.mapIndex || 0) === currentMapIndex && (
             <div key={ping.at} className="map-ping" style={{ left: (ping.x + 0.5) * cellSize, top: (ping.y + 0.5) * cellSize }}>
               <i />
@@ -1391,6 +1509,8 @@ export default function MapView({ embedded = false, onBack, sessionId: sessionId
             </div>
           )}
         </div>
+        <TensionClocks session={session} isGM={isGM} />
+        <ReactionBar sessionId={sessionId} username={username} name={isGM ? "Mestre" : taker?.name || username} />
         <div className="map-zoom" onPointerDown={(e) => e.stopPropagation()}>
           <button type="button" onClick={viewport.zoomIn} aria-label="Aproximar">+</button>
           <button type="button" onClick={viewport.zoomOut} aria-label="Afastar">−</button>

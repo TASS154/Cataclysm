@@ -27,6 +27,9 @@
 .session-alert button { flex-shrink: 0; }
 .session-alert--pause { border-color: #fbbf24; flex-wrap: wrap; }
 .session-alert--pause > span { flex-basis: 100%; }
+.session-alert--whisper { flex-wrap: wrap; justify-content: flex-end; border-color: var(--accent-2); }
+.session-alert--whisper > span { flex-basis: 100%; max-height: 50dvh; overflow-y: auto; }
+.session-alert--whisper strong { display: block; font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; }
 .session-alert--turn { justify-content: center; border-color: #fbbf24; background: #fbbf24; color: #1a1304; font-size: 20px; }
 
 .check-list { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; }

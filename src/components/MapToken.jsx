@@ -4,8 +4,8 @@ import { tokenConditions } from "../utils/conditions";
 
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
-/** Token do mapa. `health` é { value, max } ou null quando este usuário não pode ver a vida. */
-export default function MapToken({ token, x, y, cell, draggable, dragging, active, health, effects = [], onPointerDown, onMenu, onStep }) {
+/** Token do mapa. `player` é o dono, quando é de um jogador. `health` é { value, max } ou null quando este usuário não pode ver a vida. */
+export default function MapToken({ token, x, y, cell, draggable, dragging, active, health, effects = [], player, onPointerDown, onMenu, onStep }) {
   const [brokenImage, setBrokenImage] = useState("");
   const w = Math.max(1, Number(token.width) || 1);
   const h = Math.max(1, Number(token.height) || 1);
@@ -18,6 +18,7 @@ export default function MapToken({ token, x, y, cell, draggable, dragging, activ
         active ? "map-token--active" : ""
       } ${down ? "map-token--down" : ""}`}
       style={{ width: cell * w, height: cell * h, transform: `translate(${x * cell}px, ${y * cell}px)` }}
+      data-player={player}
       role="button"
       tabIndex={0}
       aria-label={`${name}, coluna ${x + 1}, linha ${y + 1}${active ? ", turno atual" : ""}${

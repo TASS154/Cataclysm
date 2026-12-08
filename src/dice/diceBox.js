@@ -17,9 +17,11 @@ import {
   Vector3,
   WebGLRenderer,
 } from "three";
+import { getMaterial } from "./diceSets";
+import { paintFaces } from "./faces";
 import { FPS, throwDice } from "./physics";
 import { auraAt, dieTone } from "./rollFx";
-import { cross, dot, getSolid, scale, sub, unit } from "./solids";
+import { getSolid } from "./solids";
 import "./dice3d.css";
 
 const TABLE = 6.5; // metade do menor lado da tela, em unidades (um dado tem cerca de 2)
@@ -77,80 +79,19 @@ function fitTable() {
   return { halfW: Math.min((halfH * w) / h, 10) - 0.4, halfH: Math.min(halfH, 8) - 0.6 };
 }
 
-const fontSize = (text, size) => (text.length > 1 ? size * 0.82 : size);
-
-function drawNumber(ctx, text, x, y, size, angle = 0) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-  ctx.font = `800 ${fontSize(text, size)}px Inter, "Segoe UI", sans-serif`;
-  ctx.fillText(text, 0, 0);
-  if (text === "6" || text === "9") ctx.fillRect(-size * 0.25, size * 0.44, size * 0.5, size * 0.08);
-  ctx.restore();
-}
-
-/** Malha de um dado com os números desenhados. `labels` segue a ordem de solid.values. */
-function buildDie(solid, labels, color) {
-  const cols = Math.ceil(Math.sqrt(solid.faces.length));
-  const cell = 160;
+/** Malha de um dado com as faces pintadas. `labels` segue a ordem de solid.values. */
+function buildDie(solid, labels, skin) {
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = cols * cell;
-  const ctx = canvas.getContext("2d");
-  const ink = new Color(color);
-  const dark = 0.2126 * ink.r + 0.7152 * ink.g + 0.0722 * ink.b < 0.3;
-  ctx.fillStyle = color;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-
+  const outlines = paintFaces(canvas, solid, labels, skin);
   const positions = [];
   const normals = [];
   const uvs = [];
   solid.faces.forEach((face, f) => {
-    const points = face.indices.map((i) => solid.vertices[i]);
-    // Para onde o número "aponta": uma aresta no d6, longe da ponta no d10, um vértice nos outros.
-    let toward = points[0];
-    if (solid.sides === 6) toward = scale([0, 1, 2].map((k) => points[0][k] + points[1][k]), 0.5);
-    if (solid.sides === 10) {
-      const tip = solid.vertices[face.indices.find((i) => i >= 10)];
-      toward = sub(scale(face.center, 2), tip);
-    }
-    const along = sub(toward, face.center);
-    const up = unit(sub(along, scale(face.normal, dot(along, face.normal))));
-    const right = cross(up, face.normal);
-    const flat = points.map((p) => [dot(sub(p, face.center), right), dot(sub(p, face.center), up)]);
-    const reach = Math.max(...flat.map((p) => Math.hypot(...p)));
-    const cx = ((f % cols) + 0.5) * cell;
-    const cy = (Math.floor(f / cols) + 0.5) * cell;
-    const pixels = flat.map(([x, y]) => [cx + (x / reach) * cell * 0.49, cy - (y / reach) * cell * 0.49]);
-
-    ctx.strokeStyle = dark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.3)";
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    pixels.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    ctx.closePath();
-    ctx.stroke();
-    ctx.fillStyle = dark ? "#ffffff" : "#10131c";
-    if (solid.sides === 4) {
-      pixels.forEach(([x, y], i) => {
-        const angle = Math.atan2(x - cx, cy - y);
-        drawNumber(ctx, labels[face.indices[i]], cx + (x - cx) * 0.5, cy + (y - cy) * 0.5, cell * 0.22, angle);
-      });
-    } else {
-      const inner = Math.min(
-        ...pixels.map(([x, y], i) => {
-          const [nx, ny] = pixels[(i + 1) % pixels.length];
-          return Math.abs((nx - x) * (y - cy) - (x - cx) * (ny - y)) / Math.hypot(nx - x, ny - y);
-        })
-      );
-      drawNumber(ctx, labels[f], cx, cy, inner * 1.15);
-    }
-
-    for (let i = 1; i < points.length - 1; i++) {
+    for (let i = 1; i < face.indices.length - 1; i++) {
       [0, i, i + 1].forEach((k) => {
-        positions.push(...points[k]);
+        positions.push(...solid.vertices[face.indices[k]]);
         normals.push(...face.normal);
-        uvs.push(pixels[k][0] / canvas.width, 1 - pixels[k][1] / canvas.height);
+        uvs.push(outlines[f][k][0] / canvas.width, 1 - outlines[f][k][1] / canvas.height);
       });
     }
   });
@@ -162,10 +103,31 @@ function buildDie(solid, labels, color) {
   const map = new CanvasTexture(canvas);
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 4;
-  const mesh = new Mesh(geometry, new MeshStandardMaterial({ map, roughness: 0.42, metalness: 0.05 }));
+  const { roughness, metalness, opacity = 1, glow = 0 } = getMaterial(skin.material);
+  const material = new MeshStandardMaterial({ map, roughness, metalness, opacity, transparent: opacity < 1 });
+  if (glow) {
+    material.emissive.set(0xffffff);
+    material.emissiveMap = map;
+    material.emissiveIntensity = glow;
+  }
+  const mesh = new Mesh(geometry, material);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
+}
+
+function disposeDie(mesh) {
+  mesh.geometry.dispose();
+  mesh.material.map.dispose();
+  mesh.material.dispose();
+}
+
+/** Acende o dado numa cor lisa, também nos que já brilham. */
+function tint(material, color) {
+  material.emissiveMap = null;
+  material.emissiveIntensity = 1;
+  material.emissive.set(color);
+  material.needsUpdate = true;
 }
 
 function labelFor(value, role) {
@@ -173,12 +135,21 @@ function labelFor(value, role) {
   return String(role === "units" ? value % 10 : value);
 }
 
+/** Face que o dado precisa mostrar para dar `value`. No d100, cada d10 mostra um algarismo. */
+function wantedFace(value, role) {
+  if (!value || !role) return value;
+  return (role === "tens" ? Math.floor((value % 100) / 10) : value % 10) || 10;
+}
+
+const toHex = (color) => `#${new Color(color).getHexString()}`;
+
 /**
  * Joga os dados de `sidesList` (o d100 vira dois d10) e devolve os valores já conhecidos
  * e `play(dice)`, que mostra o lançamento e termina quando eles param.
- * `forced`: valor garantido para o primeiro dado (Certeza).
+ * `wanted`: valores garantidos, na ordem dos dados (Certeza, ou a rolagem que outra pessoa já fez).
+ * `skin`: aparência (ver loadSkin); sem ela, valem as cores do sistema.
  */
-export function prepareThrow(sidesList, { forced } = {}) {
+export function prepareThrow(sidesList, { wanted = [], skin } = {}) {
   const table = fitTable();
   const parts = sidesList.flatMap((sides, die) =>
     sides === 100
@@ -195,15 +166,16 @@ export function prepareThrow(sidesList, { forced } = {}) {
   const meshes = parts.map((part, i) => {
     const solid = getSolid(part.sides);
     const numbers = [...solid.values];
-    if (forced && part.die === 0 && !part.role) {
-      const other = numbers.indexOf(forced);
+    const value = wantedFace(wanted[part.die], part.role);
+    if (value) {
+      const other = numbers.indexOf(value);
       [numbers[thrown.tops[i]], numbers[other]] = [numbers[other], numbers[thrown.tops[i]]];
-      thrown.values[i] = forced;
+      thrown.values[i] = value;
     }
     return buildDie(
       solid,
       numbers.map((n) => labelFor(n, part.role)),
-      part.role === "tens" ? second : accent
+      skin || { color: toHex(part.role === "tens" ? second : accent) }
     );
   });
 
@@ -252,11 +224,7 @@ function play(meshes, parts, frames, dice) {
       timers.forEach(clearTimeout);
       settle(false);
       scene.remove(...meshes);
-      meshes.forEach((m) => {
-        m.geometry.dispose();
-        m.material.map.dispose();
-        m.material.dispose();
-      });
+      meshes.forEach(disposeDie);
       canvas.classList.remove("is-on", "is-fading");
       if (current === session) current = null;
     };
@@ -273,8 +241,8 @@ function play(meshes, parts, frames, dice) {
         const die = dice[parts[k].die];
         const tone = dieTone(die);
         if (die.dropped) mesh.material.color.set(0x555555);
-        else if (tone === "max") mesh.material.emissive.set(0x0c7a4d);
-        else if (tone === "min") mesh.material.emissive.set(0x8f1414);
+        else if (tone === "max") tint(mesh.material, 0x0c7a4d);
+        else if (tone === "min") tint(mesh.material, 0x8f1414);
       });
       pose(frames.length - 1);
       meshes.forEach((mesh, k) => {
@@ -304,4 +272,50 @@ function play(meshes, parts, frames, dice) {
     timers.push(setTimeout(settle, duration + 500)); // com a aba escondida não há quadros de animação
     raf = requestAnimationFrame(loop);
   });
+}
+
+/**
+ * Um dado girando num canvas da página, para ver o conjunto antes de salvar.
+ * Devolve { show(sides, skin), destroy() }.
+ */
+export function createPreview(canvas) {
+  const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(FOV, canvas.clientWidth / canvas.clientHeight || 1, 1, 50);
+  camera.position.set(0, 0, 5.6);
+  scene.add(new AmbientLight(0xffffff, 1.5));
+  const light = new DirectionalLight(0xffffff, 2.6);
+  light.position.set(-3, 5, 7);
+  scene.add(light);
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let mesh = null;
+  let raf = 0;
+  const loop = (now) => {
+    if (mesh && !still) mesh.rotation.set(0.5 + Math.sin(now / 2600) * 0.5, now / 1700, 0);
+    renderer.render(scene, camera);
+    if (!still) raf = requestAnimationFrame(loop);
+  };
+  raf = requestAnimationFrame(loop);
+  return {
+    show(sides, skin) {
+      const old = mesh;
+      const solid = getSolid(sides);
+      mesh = buildDie(solid, solid.values.map(String), skin);
+      mesh.rotation.set(0.5, 0.6, 0);
+      if (old) {
+        scene.remove(old);
+        disposeDie(old);
+      }
+      scene.add(mesh);
+      if (still) renderer.render(scene, camera);
+    },
+    destroy() {
+      cancelAnimationFrame(raf);
+      if (mesh) disposeDie(mesh);
+      renderer.dispose();
+      renderer.forceContextLoss(); // o navegador limita quantos 3D ficam abertos
+    },
+  };
 }

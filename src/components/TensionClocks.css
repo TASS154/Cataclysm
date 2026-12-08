@@ -1,0 +1,13 @@
+.clocks { position: absolute; left: 12px; top: 12px; max-width: min(230px, 60%); margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; cursor: default; }
+.clocks li > * { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 12px 5px 5px; border-radius: 999px; background: color-mix(in srgb, var(--panel) 90%, transparent); color: var(--text-primary); font-size: 14px; text-align: left; opacity: 1; }
+.clocks span { min-width: 0; overflow-wrap: anywhere; line-height: 1.2; }
+.clocks small { display: block; color: var(--muted); font-size: 11px; }
+.clocks .is-full > * { outline: 2px solid var(--danger); }
+.clock-face { width: 38px; height: 38px; flex-shrink: 0; }
+.clock-face path { fill: var(--raised); stroke: var(--text-primary); stroke-width: 4; stroke-linejoin: round; transition: fill 0.4s ease; }
+.clock-face .is-filled { fill: var(--danger); }
+
+.session-reminder-list .reminder-row { display: flex; align-items: center; gap: 6px; }
+.reminder-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.reminder-row .clock-face { width: 28px; height: 28px; }
+.reminder-row button { padding: 3px 9px; }

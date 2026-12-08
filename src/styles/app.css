@@ -240,6 +240,7 @@ select option { background: var(--panel); color: var(--text-primary); }
 .feed-meta time { margin-left: auto; }
 .feed-roll { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 2px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border-color); overflow-wrap: anywhere; }
 .feed-roll small { display: flex; flex-wrap: wrap; gap: 6px; color: var(--muted); }
+.feed-die { min-width: 20px; padding: 0 5px; border-radius: 5px; font-weight: 700; text-align: center; }
 .feed-roll strong { font-size: 24px; font-variant-numeric: tabular-nums; }
 .feed-roll--high { border-color: color-mix(in srgb, var(--accent-emerald) 55%, var(--border-color)); }
 .feed-roll--low { border-color: color-mix(in srgb, var(--danger) 55%, var(--border-color)); }
@@ -251,6 +252,11 @@ select option { background: var(--panel); color: var(--text-primary); }
 .is-dropped { text-decoration: line-through; opacity: 0.55; }
 .feed-form { display: flex; gap: 8px; }
 .feed-form .input-new { min-width: 0; }
+.feed-form--whisper .input-new { border-color: var(--accent-2); }
+.feed-to { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.feed-to .select { flex: 1 1 150px; min-width: 0; padding: 7px 10px; font-size: 14px; }
+.feed-to-note { margin: -4px 0 8px; }
+.feed-meta em { color: var(--accent-2); }
 
 .bottom-nav { display: none; }
 

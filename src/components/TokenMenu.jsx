@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
-import { addTokenEffect, askEffect, changeTokenHp, isNpcToken, removeTokenEffect } from "../services/combatActions";
+import UndoButton from "./UndoButton";
+import { addTokenEffect, askEffect, changeTokenHp, isNpcToken, removeTokenEffect, tokenUndoKey } from "../services/combatActions";
 import { updateToken } from "../services/sessionService";
 import { CONDITIONS } from "../utils/conditions";
 import { notifyError } from "../ui/feedback";
@@ -7,7 +8,7 @@ import { notifyError } from "../ui/feedback";
 const MARGIN = 8;
 
 /** Opções de um token: vida, efeitos, condições e aparência. */
-export default function TokenMenu({ sessionId, token, at, isGM, health, effects, onClose, onDuplicate, onRemove, onAskTest, onOpenSheet }) {
+export default function TokenMenu({ sessionId, token, at, isGM, health, effects, onClose, onDuplicate, onRemove, onAskTest, onWhisper, onPresent, onOpenSheet }) {
   const ref = useRef(null);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -70,6 +71,7 @@ export default function TokenMenu({ sessionId, token, at, isGM, health, effects,
     <div className="map-token-menu" ref={ref} style={place} role="dialog" aria-label={`Opções de ${token.characterName}`}>
       <div className="map-token-menu-head">
         <strong>{token.characterName}</strong>
+        {isGM && <UndoButton target={tokenUndoKey(token)} />}
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">
           ×
         </button>
@@ -167,6 +169,16 @@ export default function TokenMenu({ sessionId, token, at, isGM, health, effects,
       {onAskTest && (
         <button type="button" className="btn-outline" onClick={onAskTest}>
           Pedir teste
+        </button>
+      )}
+      {onWhisper && (
+        <button type="button" className="btn-outline" onClick={onWhisper}>
+          Sussurrar
+        </button>
+      )}
+      {onPresent && (
+        <button type="button" className="btn-outline" onClick={onPresent}>
+          Apresentar para a mesa
         </button>
       )}
       {onOpenSheet && (
