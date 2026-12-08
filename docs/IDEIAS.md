@@ -13,7 +13,7 @@
 | Aviso de "sua vez" | Aviso na tela, som curto e vibração. |
 | Condições no token | Lista comum, ou a do sistema de regras. |
 | Diário automático | Resumo ao encerrar a sessão, para o mestre completar e compartilhar. |
-| Gravador da mesa | Cada pessoa aceita e grava do próprio aparelho; o mestre baixa um MP3 só. |
+| Gravador da mesa | Cada pessoa aceita e grava do próprio aparelho. Ao parar, um MP3 só é baixado no aparelho do mestre e guardado na conta dele. |
 | Sessões preparadas | No lugar de "marcar a próxima sessão": a sessão fica na gaveta até o dia, e uma já usada pode voltar para lá. |
 | Mural da campanha | As imagens mostradas ficam disponíveis para rever. |
 | Trilha por cena | Troca suave, com repetir, seguir para a próxima ou tocar uma vez. |
@@ -25,5 +25,5 @@
 
 ## Limites conhecidos
 
-- **Gravador:** a página precisa ficar aberta e a tela ligada. No celular, um app de chamada pode disputar o microfone com o site. O áudio fica no Firestore até o mestre apagar (cerca de 240 KB por pessoa por minuto).
+- **Gravador:** a página precisa ficar aberta. Trocar de app costuma funcionar, mas depende do celular: ligações e apps que usam o microfone o tiram do site, e a economia de bateria pode suspender a página. No iPhone, use o Safari normal, não o site instalado na tela inicial. Quando a pessoa volta, a gravação continua sozinha. As vozes separadas (cerca de 240 KB por pessoa por minuto) são apagadas depois que o MP3 é guardado (cerca de 18 MB por hora).
 - **Sistema de regras:** a escolha vale por navegador. Ao entrar numa sessão que usa outro, o app avisa e troca com um clique.

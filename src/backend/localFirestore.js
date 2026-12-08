@@ -29,6 +29,29 @@ export class Timestamp {
   }
 }
 
+const BYTES_KEY = "__bytes";
+export class Bytes {
+  constructor(bytes) {
+    this.bytes = bytes;
+  }
+  static fromUint8Array(bytes) {
+    return new Bytes(bytes);
+  }
+  toUint8Array() {
+    return this.bytes;
+  }
+  toJSON() {
+    let text = "";
+    for (let i = 0; i < this.bytes.length; i += 8192) text += String.fromCharCode(...this.bytes.subarray(i, i + 8192));
+    return { [BYTES_KEY]: btoa(text) };
+  }
+}
+const reviveBytes = (data) =>
+  data &&
+  Object.fromEntries(
+    Object.entries(data).map(([k, v]) => [k, v?.[BYTES_KEY] ? new Bytes(Uint8Array.from(atob(v[BYTES_KEY]), (c) => c.charCodeAt(0))) : v])
+  );
+
 class ArrayUnion {
   constructor(values) {
     this.values = values;
@@ -62,7 +85,7 @@ export function doc(base, ...segments) {
 /** O Firestore recusa `undefined`; repetimos a regra para achar o erro aqui também. */
 function assertNoUndefined(value, at = "") {
   if (value === undefined) throw new Error(`Valor undefined em "${at}"`);
-  if (value instanceof Timestamp) return;
+  if (value instanceof Timestamp || value instanceof Bytes) return;
   if (value && typeof value === "object") {
     Object.entries(value).forEach(([k, v]) => assertNoUndefined(v, at ? `${at}.${k}` : k));
   }
@@ -145,7 +168,7 @@ function docSnapshot(path) {
     ref,
     metadata: { hasPendingWrites: false, fromCache: false },
     exists: () => data !== undefined,
-    data: () => clone(data),
+    data: () => reviveBytes(clone(data)),
   };
 }
 

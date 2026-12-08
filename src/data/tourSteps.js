@@ -92,7 +92,7 @@ const STEPS = [
     id: "gravacao",
     for: "player",
     title: "Gravação da mesa",
-    text: "O mestre pode gravar a sessão. Seu microfone só grava se você aceitar. Deixe a página aberta e a tela ligada enquanto isso.",
+    text: "O mestre pode gravar a sessão. Seu microfone só grava se você aceitar. Pode usar outros apps enquanto isso, mas não feche o site nem bloqueie a tela.",
   },
   {
     id: "campanhas",
@@ -156,7 +156,7 @@ const STEPS = [
     id: "mestre-gravacao",
     for: "gm",
     title: "Grave a mesa",
-    text: "Cada pessoa que aceitar grava do próprio aparelho, e você baixa um MP3 só, com todas as vozes. Faça um teste curto antes da sessão.",
+    text: "Cada pessoa que aceitar grava do próprio aparelho. Ao parar, um MP3 com todas as vozes é baixado e fica guardado em Gravações, no menu. Faça um teste curto antes da sessão.",
   },
   {
     id: "mestre-sistemas",

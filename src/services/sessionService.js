@@ -145,7 +145,7 @@ export async function deleteSessionFully(sessionId) {
   await deleteDoc(doc(db, SESSIONS_COLLECTION, sessionId));
 }
 
-/** Uma sessão de campanha, ou com gravação ainda não baixada, é guardada em vez de apagada. */
+/** Uma sessão de campanha, ou com gravação ainda não guardada, é guardada em vez de apagada. */
 const keepsAfterClosing = (session) => !!(session.campaignId || session.recordingPending);
 
 async function saveDiary(session) {

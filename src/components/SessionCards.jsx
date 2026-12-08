@@ -31,7 +31,7 @@ export default function SessionCards({ sessions, campaigns, onChanged }) {
   const remove = async (session) => {
     const ok = await confirmDialog(`Apagar "${session.name}"?`, {
       message: `Mapas, tokens e rolagens desta sessão serão apagados${
-        session.recordingPending ? ", e a gravação que ainda não foi baixada também" : ""
+        session.recordingPending ? ", e a gravação que ainda não foi guardada também" : ""
       }. Não dá para desfazer. O diário e as fichas continuam.`,
       confirmLabel: "Apagar sessão",
       danger: true,

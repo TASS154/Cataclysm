@@ -3,14 +3,14 @@ import { loadChunk } from "../services/recordingService";
 import { Mixer, listChunks } from "./timeline";
 
 const RATE = 24000;
-const KBPS = 48;
+const KBPS = 40;
 const BLOCK = 1152 * 40;
 
 const breathe = () => new Promise((resolve) => setTimeout(resolve));
 
 /**
  * Baixa os trechos de todos, junta as vozes no tempo certo e devolve um MP3 só.
- * @returns {Promise<{ blob: Blob, failed: number }>}
+ * @returns {Promise<{ blob: Blob, failed: number, total: number, seconds: number }>}
  */
 export async function mixRecording(sessionId, tracks, onProgress) {
   const chunks = listChunks(tracks);
@@ -41,5 +41,5 @@ export async function mixRecording(sessionId, tracks, onProgress) {
   }
   await mixer.flush();
   push(encoder.flush());
-  return { blob: new Blob(parts, { type: "audio/mpeg" }), failed };
+  return { blob: new Blob(parts, { type: "audio/mpeg" }), failed, total: chunks.length, seconds: Math.round(mixer.written / RATE) };
 }

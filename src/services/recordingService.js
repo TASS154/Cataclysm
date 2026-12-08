@@ -1,4 +1,5 @@
 import {
+  Bytes,
   arrayUnion,
   collection,
   deleteDoc,
@@ -6,9 +7,11 @@ import {
   getDoc,
   getDocs,
   onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
 } from "firebase/firestore";
 import { db } from "../config/firebase";
 
@@ -42,7 +45,14 @@ export async function openTrack(sessionId, { username, name }) {
 export async function saveChunk(sessionId, trackId, at, data) {
   await setDoc(chunkRef(sessionId, trackId, at), { data });
   // Só depois do áudio salvo, para a lista nunca apontar para um trecho que não existe.
-  await updateDoc(trackRef(sessionId, trackId), { starts: arrayUnion(at) });
+  try {
+    await updateDoc(trackRef(sessionId, trackId), { starts: arrayUnion(at) });
+  } catch (err) {
+    if ((await getDoc(trackRef(sessionId, trackId))).exists()) throw err;
+    // O mestre já juntou e guardou a gravação: este trecho chegou tarde.
+    await deleteDoc(chunkRef(sessionId, trackId, at));
+    throw Object.assign(new Error("Gravação já encerrada"), { closed: true });
+  }
 }
 
 export const closeTrack = (sessionId, trackId) => updateDoc(trackRef(sessionId, trackId), { active: false });
@@ -55,8 +65,11 @@ export async function loadChunk(sessionId, trackId, at) {
   return snap.exists() ? snap.data().data : null;
 }
 
-export async function deleteRecording(sessionId) {
-  const tracks = toTracks(await getDocs(tracksCol(sessionId)));
+export const listTracks = async (sessionId) => toTracks(await getDocs(tracksCol(sessionId)));
+
+/** Apaga as vozes separadas. Sem `tracks`, as da sessão inteira. */
+export async function deleteRecording(sessionId, tracks) {
+  tracks ??= await listTracks(sessionId);
   for (const track of tracks) {
     const starts = track.starts || [];
     for (let i = 0; i < starts.length; i += 20) {
@@ -64,4 +77,58 @@ export async function deleteRecording(sessionId) {
     }
     await deleteDoc(trackRef(sessionId, track.id));
   }
+}
+
+/** Sessões do mestre com vozes ainda não juntadas e guardadas. */
+export const subscribePendingSessions = (gmUsername, callback) =>
+  onSnapshot(
+    query(collection(db, "sessions"), where("gmUsername", "==", gmUsername), where("recordingPending", "==", true)),
+    (snap) => callback(snap.docs.map((d) => ({ ...d.data(), id: d.id }))),
+    (err) => console.error("subscribePendingSessions", err)
+  );
+
+/**
+ * Gravações prontas, na conta do mestre:
+ *   users/{nome}/recordings/{id}: nome, data, duração e quem falou
+ *   users/{nome}/recordingParts/{id}-{n}: o MP3 em partes, pelo limite de 1 MB por documento
+ */
+const PART_BYTES = 900000;
+const savedRef = (username, id) => doc(db, "users", username, "recordings", id);
+const partRef = (username, id, n) => doc(db, "users", username, "recordingParts", `${id}-${n}`);
+
+export async function saveRecording(username, id, info, blob, onProgress) {
+  const parts = Math.ceil(blob.size / PART_BYTES);
+  for (let n = 0; n < parts; n++) {
+    onProgress?.(n / parts);
+    const bytes = new Uint8Array(await blob.slice(n * PART_BYTES, (n + 1) * PART_BYTES).arrayBuffer());
+    await setDoc(partRef(username, id, n), { data: Bytes.fromUint8Array(bytes) });
+  }
+  // Por último: uma gravação na lista está sempre completa.
+  await setDoc(savedRef(username, id), { ...info, parts, size: blob.size });
+}
+
+export async function loadRecording(username, recording, onProgress) {
+  const parts = [];
+  for (let n = 0; n < recording.parts; n++) {
+    onProgress?.(n / recording.parts);
+    const snap = await getDoc(partRef(username, recording.id, n));
+    if (!snap.exists()) throw new Error("falta uma parte do arquivo");
+    parts.push(snap.data().data.toUint8Array());
+  }
+  return new Blob(parts, { type: "audio/mpeg" });
+}
+
+export const subscribeRecordings = (username, callback, onError) =>
+  onSnapshot(
+    collection(db, "users", username, "recordings"),
+    (snap) => callback(snap.docs.map((d) => ({ ...d.data(), id: d.id })).sort((a, b) => b.at - a.at)),
+    onError
+  );
+
+export const renameRecording = (username, id, name) => updateDoc(savedRef(username, id), { name });
+
+export async function deleteSavedRecording(username, recording) {
+  // As partes primeiro: se falhar no meio, ela continua na lista e dá para tentar de novo.
+  for (let n = 0; n < recording.parts; n++) await deleteDoc(partRef(username, recording.id, n));
+  await deleteDoc(savedRef(username, recording.id));
 }

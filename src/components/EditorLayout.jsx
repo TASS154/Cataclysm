@@ -412,6 +412,11 @@ export default function EditorLayout({
           <button type="button" className="menu-item" data-tour="campaigns" onClick={() => navigate("/campanhas")}>
             Campanhas
           </button>
+          {canGm && (
+            <button type="button" className="menu-item" onClick={() => navigate("/gravacoes")}>
+              Gravações
+            </button>
+          )}
           {canGm && !sessionId && (
             <>
               <button type="button" className="menu-item" onClick={quickSession} disabled={creatingSession}>

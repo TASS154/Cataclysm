@@ -1,7 +1,28 @@
 /** Versão exibida no badge de novidades (login). Incremente a cada release. */
-export const APP_CHANGELOG_VERSION = "3.4.0";
+export const APP_CHANGELOG_VERSION = "3.5.0";
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: "3.5.0",
+    date: "2026-12-08",
+    title: "Gravações guardadas na conta",
+    sections: [
+      {
+        heading: "Para o mestre",
+        items: [
+          "Ao parar de gravar, o app junta as vozes sozinho, baixa o MP3 no seu aparelho e guarda uma cópia na sua conta.",
+          "Gravações, no menu: ouça, baixe de novo, renomeie ou apague.",
+        ],
+      },
+      {
+        heading: "Para todos",
+        items: [
+          "A gravação aguenta melhor quando você usa outro app no celular, e volta sozinha se o microfone cair.",
+          "Um aviso mostra quando a sua voz ainda está sendo enviada.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.4.0",
     date: "2026-12-08",

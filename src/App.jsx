@@ -7,6 +7,7 @@ import ThemeToggle from "./components/ThemeToggle";
 import EditorLayout from "./components/EditorLayout";
 import LoginPage from "./pages/LoginPage";
 import ImportExportModal from "./components/ImportExportModal";
+import RecordingArchiver from "./components/RecordingArchiver";
 import LevelUpRitual from "./components/LevelUpRitual";
 import CreateSessionWizard from "./components/CreateSessionWizard";
 import FeedbackHost from "./ui/FeedbackHost";
@@ -42,6 +43,7 @@ const JoinPage = lazy(() => import("./pages/JoinPage"));
 const CampaignsPage = lazy(() => import("./pages/CampaignsPage"));
 const CampaignPage = lazy(() => import("./pages/CampaignPage"));
 const BestiaryPage = lazy(() => import("./pages/BestiaryPage"));
+const RecordingsPage = lazy(() => import("./pages/RecordingsPage"));
 const SystemsPage = lazy(() => import("./pages/SystemsPage"));
 const SystemEditorPage = lazy(() => import("./pages/SystemEditorPage"));
 
@@ -317,6 +319,7 @@ export default function App() {
 
   return (
     <UserProvider username={username}>
+      {isMestreAccount(username) && <RecordingArchiver username={username} />}
       {!inShell && <ThemeToggle theme={theme} onToggle={toggleTheme} />}
       <Suspense fallback={loading}>
         <Routes>
@@ -330,6 +333,7 @@ export default function App() {
           <Route path="/campanhas" element={<CampaignsPage onNewSession={openWizard} />} />
           <Route path="/campanhas/:campaignId" element={<CampaignPage onNewSession={openWizard} />} />
           <Route path="/bestiario" element={<BestiaryPage store={store} onDelete={handleDelete} />} />
+          {isMestreAccount(username) && <Route path="/gravacoes" element={<RecordingsPage />} />}
           <Route path="/sistemas" element={<SystemsPage onBeforeSwitch={store.saveSheet} />} />
           <Route path="/sistemas/:systemId" element={<SystemEditorPage onBeforeSwitch={store.saveSheet} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
