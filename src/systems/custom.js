@@ -4,6 +4,7 @@
  */
 import { DEFAULT_COINS, DEFAULT_EQUIPMENT_SLOTS, DEFAULT_INFO_FIELDS } from "./defaults.js";
 import { compileFormula, formulaNames, FUNCTIONS, plain } from "./formula.js";
+import { createEngine } from "./engine.js";
 import { dieSides, parseFormula } from "../utils/dice.js";
 
 export const BAR_COLORS = [
@@ -536,16 +537,18 @@ const sections = (list) =>
 export function buildPack(input) {
   const data = fillSystem(input);
   const { modifier, mod, compile } = formulaScope(data);
+  const engine = createEngine(data);
   const compiled = (text, round) => compile(text, { round }).run || (() => 0);
   const attributes = data.attributes.map((a) => ({ key: a.key, label: a.label.trim(), core: a.core, initial: Number(a.initial) || 0 }));
   const initial = Object.fromEntries(attributes.map((a) => [a.key, a.initial]));
-  const valuesFor = (level, stat) => ({
-    nivel: Number(level) || 1,
-    ...Object.fromEntries(attributes.map((a) => [plain(a.label), stat(a.key)])),
-  });
-  /** Conta feita com os atributos de uma ficha, sem os modos ativos. */
-  const onSheet = (run) => (sheet) =>
-    Math.max(0, run(valuesFor(sheet?.level, (key) => Number(sheet?.stats?.[key] ?? initial[key]) || 0)));
+  const baseStats = (sheet) => Object.fromEntries(attributes.map((a) => [a.key, Number(sheet?.stats?.[a.key] ?? initial[a.key]) || 0]));
+  /** Conta feita com os atributos de uma ficha mais os bônus de atributo das regras, sem os modos ativos. */
+  const onSheet = (run) => (sheet) => {
+    const base = baseStats(sheet);
+    const extra = engine.sumBonuses(engine.bonuses(sheet, base), "atributo");
+    const stats = Object.fromEntries(attributes.map((a) => [a.key, base[a.key] + (extra[a.key] || 0)]));
+    return Math.max(0, run(engine.values(sheet, stats)));
+  };
 
   const startLevel = Math.max(1, Number(data.startLevel) || 1);
   const bars = {};
@@ -563,7 +566,8 @@ export function buildPack(input) {
       defaultMax,
       maxEditable: r.editable,
       restOnRest: r.rest,
-      ...(r.lock.on ? { overheat: r.key } : {}),
+      ...(r.lock.on ? { overheat: r.key, lock: r.lock } : {}),
+      ...(r.levelGain.trim() ? { levelGain: r.levelGain.trim(), levelGainRound: r.round.levelGain } : {}),
       ...(r.regen.trim() ? { turnRegen: onSheet(compiled(r.regen, r.round.regen)) } : {}),
     };
   });
@@ -601,11 +605,18 @@ export function buildPack(input) {
           label: d.label,
           modKey,
           modLabel: "Ajuste",
-          compute: (sheet, stat) => run(valuesFor(sheet.level, stat)) + (modKey ? Number(sheet[modKey]) || 0 : 0),
+          compute: (sheet, stat) => {
+            const stats = Object.fromEntries(attributes.map((a) => [a.key, stat(a.key)]));
+            const bonus = engine.sumBonuses(engine.bonuses(sheet, baseStats(sheet)), "calculado")[d.key] || 0;
+            return run(engine.values(sheet, stats)) + bonus + (modKey ? Number(sheet[modKey]) || 0 : 0);
+          },
           explain: () => d.formula,
         };
       }),
       rollValue: modifier ? mod : null,
+      bonuses: (sheet, base) => engine.bonuses(sheet, base),
+      engine,
+      rolls: data.rolls,
       abilityTypes: data.abilityTypes.map((t) => ({
         value: t.key,
         label: t.label,
