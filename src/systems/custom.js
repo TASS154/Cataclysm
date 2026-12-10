@@ -3,7 +3,7 @@
  * aqui eles viram um pacote igual aos de src/systems/<id>/.
  */
 import { DEFAULT_COINS, DEFAULT_EQUIPMENT_SLOTS, DEFAULT_INFO_FIELDS } from "./defaults.js";
-import { compileFormula, FUNCTIONS, plain } from "./formula.js";
+import { compileFormula, formulaNames, FUNCTIONS, plain } from "./formula.js";
 import { dieSides, parseFormula } from "../utils/dice.js";
 
 export const BAR_COLORS = [
@@ -29,17 +29,48 @@ const COLOR = /^#[0-9a-f]{6}$/i;
 export const ITEMS = {
   attributes: { key: "", label: "", initial: 0, core: true },
   skills: { key: "", label: "", attribute: "" },
-  resources: { key: "", label: "", color: "bar-blue", max: "10", rest: true, editable: true, lock: false, regen: "" },
-  derived: { key: "", label: "", formula: "", adjust: false },
+  resources: {
+    key: "",
+    label: "",
+    color: "bar-blue",
+    max: "10",
+    rest: true,
+    editable: true,
+    regen: "",
+    levelGain: "",
+    round: { max: "baixo", regen: "baixo", levelGain: "baixo" },
+    lock: {
+      on: false,
+      onZero: "",
+      regenWhileLocked: true,
+      restUnlocks: true,
+      unlock: { type: "valor", amount: "MAX / 2" },
+    },
+  },
+  derived: { key: "", label: "", formula: "", adjust: false, round: "baixo" },
   abilityTypes: { key: "", label: "", resource: "", fields: "" },
-  infoFields: { key: "", label: "", placeholder: "" },
+  infoFields: { key: "", label: "", placeholder: "", type: "texto", options: [""] },
   coins: { key: "", label: "" },
   equipmentSlots: { key: "", label: "" },
   criticals: { value: 20, title: "", detail: "" },
   conditions: { key: "", label: "", icon: "" },
   rules: { title: "", text: "" },
   lore: { title: "", text: "" },
+  formulas: { key: "", label: "", formula: "", round: "baixo" },
+  choiceRules: { key: "", field: "", value: "", bonuses: [{ target: "atributo", key: "", formula: "", round: "baixo" }] },
+  rolls: { key: "", label: "", formula: "", round: "baixo", targets: [{ bar: "", op: "somar" }] },
 };
+/** Valores aceitos nos campos de escolha fechada, pelo caminho do campo. O primeiro de cada lista é o padrão. */
+const ROUNDINGS = ["baixo", "cima", "proximo"];
+const ENUMS = {
+  "choiceRules.bonuses.target": ["atributo", "teste", "pericia", "barraMax", "calculado"],
+  "rolls.targets.op": ["somar", "subtrair"],
+  "infoFields.type": ["texto", "lista"],
+  "resources.lock.unlock.type": ["valor", "rodadas", "turnos", "nivel", "manual"],
+};
+const isRounding = (path) => /(^|\.)round(\.|$)|^rounds\./.test(path);
+/** Em que lista cada tipo de alvo de um bônus por escolha procura sua chave. */
+const BONUS_LIST = { atributo: "attributes", teste: "attributes", pericia: "skills", barraMax: "resources", calculado: "derived" };
 export const LIMITS = {
   attributes: 20,
   skills: 60,
@@ -53,6 +84,9 @@ export const LIMITS = {
   conditions: 40,
   rules: 60,
   lore: 60,
+  formulas: 40,
+  choiceRules: 60,
+  rolls: 20,
 };
 /** Chaves que a ficha já usa para outra coisa (characterInfo) ou que o JavaScript reserva. */
 const TAKEN_KEYS = ["dominantField", "initialStat", "constructor"];
@@ -66,6 +100,9 @@ const NEW_KEY_FALLBACK = {
   coins: "moeda",
   equipmentSlots: "espaco",
   conditions: "condicao",
+  formulas: "formula",
+  choiceRules: "regra",
+  rolls: "rolagem",
 };
 
 const BLANK = {
@@ -79,6 +116,7 @@ const BLANK = {
   modifier: "",
   initiative: "1d20",
   fieldDiscount: "30",
+  rounds: { initiative: "baixo", modifier: "baixo", fieldDiscount: "baixo" },
   terms: "",
   levelUp: { points: 1, auto: false, die: 0, hpAttribute: "" },
   focus: { inspiration: "", max: 3, certainty: "", certaintyValue: 19 },
@@ -95,6 +133,9 @@ const BLANK = {
   conditions: [],
   rules: [],
   lore: [],
+  formulas: [],
+  choiceRules: [],
+  rolls: [],
 };
 
 const attrs = (initial, ...labels) => labels.map((label) => ({ key: plain(label), label, initial, core: true }));
@@ -173,7 +214,30 @@ function like(example, value) {
   return typeof value === "object" ? example : String(value);
 }
 
-const shape = (blank, value) => Object.fromEntries(Object.entries(blank).map(([k, example]) => [k, like(example, value?.[k])]));
+/**
+ * Dá ao valor a forma do modelo, em qualquer profundidade: um objeto é completado campo a campo,
+ * `[modelo]` é uma lista de itens com aquele modelo e `[""]` é uma lista de textos (sem os vazios).
+ */
+function shapeDeep(example, value, path = "") {
+  if (Array.isArray(example)) {
+    const list = Array.isArray(value) ? value : [];
+    if (typeof example[0] === "string") {
+      return list.filter((t) => typeof t === "string" || typeof t === "number").map(String).filter((t) => t.trim());
+    }
+    return list.filter((x) => x && typeof x === "object" && !Array.isArray(x)).map((x) => shapeDeep(example[0], x, path));
+  }
+  if (example && typeof example === "object") {
+    const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    return Object.fromEntries(Object.entries(example).map(([k, v]) => [k, shapeDeep(v, source[k], path ? `${path}.${k}` : k)]));
+  }
+  const result = like(example, value);
+  const allowed = isRounding(path) ? ROUNDINGS : ENUMS[path];
+  return allowed && !allowed.includes(result) ? example : result;
+}
+
+/** Formato antigo: a trava era só ligada ou desligada. */
+const upgradeLock = (item) =>
+  typeof item.lock === "boolean" ? { ...item, lock: { ...ITEMS.resources.lock, on: item.lock } } : item;
 
 /** Completa o que faltar e descarta o que não for do formato, venha do banco ou de um arquivo. */
 export function fillSystem(data = {}) {
@@ -181,12 +245,13 @@ export function fillSystem(data = {}) {
   for (const [key, example] of Object.entries(BLANK)) {
     if (ITEMS[key]) {
       const list = Array.isArray(data[key]) ? data[key] : example;
-      out[key] = list.filter((x) => x && typeof x === "object").map((x) => shape(ITEMS[key], x));
-    } else if (typeof example === "object") out[key] = shape(example, data[key]);
+      const items = list.filter((x) => x && typeof x === "object");
+      out[key] = items.map((x) => shapeDeep(ITEMS[key], key === "resources" ? upgradeLock(x) : x, key));
+    } else if (typeof example === "object") out[key] = shapeDeep(example, data[key], key);
     else out[key] = like(example, data[key]);
   }
-  if (!out.resources.some((r) => r.key === "hp")) out.resources.unshift(shape(ITEMS.resources, BLANK.resources[0]));
-  if (!out.abilityTypes.length) out.abilityTypes = [shape(ITEMS.abilityTypes, BLANK.abilityTypes[0])];
+  if (!out.resources.some((r) => r.key === "hp")) out.resources.unshift(shapeDeep(ITEMS.resources, BLANK.resources[0], "resources"));
+  if (!out.abilityTypes.length) out.abilityTypes = [shapeDeep(ITEMS.abilityTypes, BLANK.abilityTypes[0], "abilityTypes")];
   if (!COLOR.test(out.accent)) out.accent = BLANK.accent;
   if (!COLOR.test(out.accent2)) out.accent2 = BLANK.accent2;
   for (const key of ["id", "ownerUsername", "updatedAt"]) if (data[key] !== undefined) out[key] = data[key];
@@ -216,7 +281,7 @@ export function withKeys(data) {
     const taken = next[list].filter((_, i) => valid[i]).map((x) => x.key);
     next[list] = next[list].map((item, i) => {
       if (valid[i]) return item;
-      const key = newKey(item.label, taken, fallback);
+      const key = newKey(item.label ?? "", taken, fallback);
       taken.push(key);
       return { ...item, key };
     });
@@ -233,14 +298,74 @@ export function finishSystem(data) {
     skills: keyed.skills.map((s) => ({ ...s, attribute: has("attributes", s.attribute) })),
     abilityTypes: keyed.abilityTypes.map((t) => ({ ...t, resource: has("resources", t.resource) })),
     levelUp: { ...keyed.levelUp, hpAttribute: has("attributes", keyed.levelUp.hpAttribute) },
+    choiceRules: keyed.choiceRules.map((r) => ({
+      ...r,
+      field: has("infoFields", r.field),
+      bonuses: r.bonuses.map((b) => ({ ...b, key: has(BONUS_LIST[b.target], b.key) })),
+    })),
+    rolls: keyed.rolls.map((r) => ({ ...r, targets: r.targets.map((t) => ({ ...t, bar: has("resources", t.bar) })) })),
   };
 }
 
-function formulaTools(data) {
-  const modifier = data.modifier.trim() ? compileFormula(data.modifier, ["VALOR"]) : null;
+/**
+ * As contas do sistema: nomes aceitos (NIVEL, atributos e fórmulas salvas) e o compilador, que já traz `mod`.
+ * `extraNames` libera nomes só em certos campos, como MAX nas travas.
+ */
+export function formulaScope(data) {
+  const modifier = data.modifier.trim() ? compileFormula(data.modifier, ["VALOR"], {}, { round: data.rounds?.modifier }) : null;
   const mod = (value) => (modifier?.run ? modifier.run({ valor: value }) : value);
-  const names = ["NIVEL", ...data.attributes.map((a) => a.label)];
-  return { modifier, mod, compile: (text) => compileFormula(text, names, { mod }) };
+  const names = ["NIVEL", ...data.attributes.map((a) => a.label), ...(data.formulas || []).map((f) => f.label)];
+  const compile = (text, { round, dice, extraNames = [] } = {}) =>
+    compileFormula(text, [...names, ...extraNames], { mod }, { round, dice });
+  return { names, modifier, mod, compile };
+}
+
+/** Valores da ficha inicial: nível, atributos e fórmulas salvas, para conferir contas que dependem deles. */
+function startValues(data, scope) {
+  const values = { nivel: Math.max(1, Number(data.startLevel) || 1) };
+  data.attributes.forEach((a) => {
+    values[plain(a.label)] = Number(a.initial) || 0;
+  });
+  const saved = new Map(data.formulas.map((f) => [plain(f.label), f]));
+  const state = new Set();
+  const resolve = (name) => {
+    if (state.has(name)) return;
+    state.add(name);
+    const f = saved.get(name);
+    formulaNames(f.formula).forEach((dep) => saved.has(dep) && resolve(dep));
+    values[name] = scope.compile(f.formula, { round: f.round }).run?.(values) ?? 0;
+  };
+  saved.forEach((_, name) => resolve(name));
+  return values;
+}
+
+/** Valores de uma barra com a ficha inicial: `{ onZero, amount }` (null se a conta estiver vazia ou falhar). */
+function lockNumbers(r, scope, values) {
+  const max = scope.compile(r.max, { round: r.round.max }).run?.(values) ?? 0;
+  const withMax = { ...values, max };
+  const run = (text) => (text.trim() ? scope.compile(text, { extraNames: ["MAX"] }).run?.(withMax) ?? null : null);
+  return { onZero: run(r.lock.onZero), amount: run(r.lock.unlock.amount) };
+}
+
+const TARGET_NAME = { atributo: "o atributo", teste: "o atributo", pericia: "a perícia", barraMax: "a barra", calculado: "o valor calculado" };
+
+/** Fórmulas salvas que se usam em ciclo (A usa B e B usa A), achadas por busca em profundidade. */
+function findCycles(saved) {
+  const found = [];
+  const state = new Map();
+  const visit = (name) => {
+    state.set(name, "busy");
+    for (const dep of formulaNames(saved.get(name).formula)) {
+      if (!saved.has(dep)) continue;
+      const [from, to] = [saved.get(name).label.trim(), saved.get(dep).label.trim()];
+      if (state.get(dep) === "busy") {
+        found.push(dep === name ? `"${from}" se usa em ciclo.` : `"${to}" e "${from}" se usam em ciclo.`);
+      } else if (!state.has(dep)) visit(dep);
+    }
+    state.set(name, "done");
+  };
+  saved.forEach((_, name) => state.has(name) || visit(name));
+  return found;
 }
 
 const splitList = (text) => [...new Set(text.split(",").map((t) => t.trim()).filter(Boolean))];
@@ -251,6 +376,7 @@ export function validateSystem(input) {
   const errors = [];
   let tab = "basico";
   const add = (where, message) => errors.push({ tab, text: `${where}: ${message}` });
+  const hasKey = (list, key) => !!key && data[list].some((x) => x.key === key);
   const named = (list, where, field = "label") => {
     if (data[list].some((x) => !x[field].trim())) add(where, "há um item sem nome.");
   };
@@ -262,37 +388,77 @@ export function validateSystem(input) {
   if (!testOk) add("Dado dos testes", "use de 1 a 10 dados iguais, como 1d20, 2d6 ou 1d100.");
 
   const seen = new Set();
-  for (const a of data.attributes) {
-    const label = a.label.trim();
-    const id = plain(label);
-    if (!SIGLA.test(label)) add("Atributos", `"${label || "sem sigla"}" precisa ser uma sigla sem espaços, como FOR.`);
-    else if (RESERVED.includes(id) || LOOKS_LIKE_DICE.test(id)) add("Atributos", `"${label}" já tem outro uso nas contas. Escolha outra sigla.`);
-    else if (seen.has(id)) add("Atributos", `"${label}" está repetido.`);
-    seen.add(id);
-  }
+  const siglas = new Set();
+  const checkSigla = (label, where) => {
+    const text = label.trim();
+    const id = plain(text);
+    if (!SIGLA.test(text)) add(where, `"${text || "sem sigla"}" precisa ser uma sigla sem espaços, como FOR.`);
+    else if (RESERVED.includes(id) || LOOKS_LIKE_DICE.test(id)) add(where, `"${text}" já tem outro uso nas contas. Escolha outra sigla.`);
+    else if (siglas.has(id)) add(where, `"${text}" está repetido.`);
+    siglas.add(id);
+    return id;
+  };
+  for (const a of data.attributes) seen.add(checkSigla(a.label, "Atributos"));
 
-  const { modifier, compile } = formulaTools(data);
+  const scope = formulaScope(data);
+  const { modifier, compile } = scope;
   if (modifier?.error) add("Quanto o atributo soma", modifier.error);
+  const saved = new Map();
+  for (const f of data.formulas) {
+    saved.set(checkSigla(f.label, "Fórmulas salvas"), f);
+    const result = compile(f.formula, { round: f.round });
+    if (result.error) add(`Fórmula ${f.label || "sem nome"}`, result.error);
+  }
+  findCycles(saved).forEach((text) => add("Fórmulas salvas", text));
   const initiative = parseFormula(data.initiative, (name) => (seen.has(plain(name)) ? 0 : null));
   if (initiative.error) add("Iniciativa", initiative.error);
   named("skills", "Perícias");
+  named("formulas", "Fórmulas salvas");
 
   tab = "ficha";
   named("resources", "Barras");
+  const values = startValues(data, scope);
+  const checkLock = (r, name) => {
+    if (!r.lock.on) return;
+    const accepted = { extraNames: ["MAX"] };
+    if (r.lock.onZero.trim()) {
+      const onZero = compile(r.lock.onZero, accepted);
+      if (onZero.error) add(`Valor ao zerar de ${name}`, onZero.error);
+    }
+    const { type, amount } = r.lock.unlock;
+    if (type === "manual") return;
+    const result = compile(amount, accepted);
+    if (result.error) return add(`Destrave de ${name}`, result.error);
+    if (type !== "valor" && !(lockNumbers(r, scope, values).amount >= 1)) {
+      add(`Destrave de ${name}`, "a quantidade precisa dar ao menos 1 com a ficha inicial.");
+    }
+  };
   for (const r of data.resources) {
-    const max = compile(r.max);
-    if (max.error) add(`Máximo de ${r.label || "barra sem nome"}`, max.error);
-    const regen = r.regen.trim() ? compile(r.regen) : {};
-    if (regen.error) add(`Recuperação de ${r.label || "barra sem nome"}`, regen.error);
+    const name = r.label || "barra sem nome";
+    const max = compile(r.max, { round: r.round.max });
+    if (max.error) add(`Máximo de ${name}`, max.error);
+    const regen = r.regen.trim() ? compile(r.regen, { round: r.round.regen }) : {};
+    if (regen.error) add(`Recuperação de ${name}`, regen.error);
+    const gain = r.levelGain.trim() ? compile(r.levelGain, { round: r.round.levelGain, dice: true }) : {};
+    if (gain.error) add(`Ganho por nível de ${name}`, gain.error);
+    checkLock(r, name);
   }
   named("derived", "Valores calculados");
   for (const d of data.derived) {
-    const value = compile(d.formula);
+    const value = compile(d.formula, { round: d.round });
     if (value.error) add(`Valor ${d.label || "sem nome"}`, value.error);
+  }
+  named("rolls", "Rolagens");
+  for (const r of data.rolls) {
+    const result = compile(r.formula, { round: r.round, dice: true });
+    if (result.error) add(`Rolagem ${r.label || "sem nome"}`, result.error);
+    for (const t of r.targets) {
+      if (!hasKey("resources", t.bar)) add(`Rolagem ${r.label || "sem nome"}`, `a barra "${t.bar}" não existe.`);
+    }
   }
   named("abilityTypes", "Tipos de habilidade");
   if (data.abilityTypes.some((t) => t.fields.trim())) {
-    const discount = compileFormula(data.fieldDiscount, ["NIVEL"]);
+    const discount = compileFormula(data.fieldDiscount, ["NIVEL"], {}, { round: data.rounds.fieldDiscount });
     if (discount.error) add("Desconto do campo dominado", discount.error);
   }
   named("infoFields", "Dados do personagem");
@@ -314,6 +480,14 @@ export function validateSystem(input) {
   if (new Set(data.criticals.map((c) => c.value)).size < data.criticals.length) add("Resultados especiais", "há um número repetido.");
   if (data.special.name.trim() && !(data.special.multiple >= 2)) add("Regra do múltiplo", "use um número a partir de 2.");
   named("conditions", "Condições");
+  for (const rule of data.choiceRules) {
+    if (!hasKey("infoFields", rule.field)) add("Bônus por escolha", `o campo "${rule.field}" não existe nos dados do personagem.`);
+    for (const b of rule.bonuses) {
+      if (!hasKey(BONUS_LIST[b.target], b.key)) add("Bônus por escolha", `${TARGET_NAME[b.target]} "${b.key}" não existe.`);
+      const result = compile(b.formula, { round: b.round });
+      if (result.error) add("Bônus por escolha", result.error);
+    }
+  }
 
   tab = "textos";
   named("rules", "Regras", "title");
@@ -324,14 +498,45 @@ export function validateSystem(input) {
   return errors;
 }
 
+/** Avisos que não impedem salvar: `[{ tab, text }]`, como em validateSystem. */
+export function systemWarnings(input) {
+  const data = fillSystem(input);
+  const warnings = [];
+  const scope = formulaScope(data);
+  const siglas = [...data.attributes.map((a) => ["Atributos", a.label]), ...data.formulas.map((f) => ["Fórmulas salvas", f.label])];
+  const names = new Set(siglas.map(([, label]) => plain(label.trim())));
+  for (const [where, label] of siglas) {
+    const prefix = plain(label.trim()).match(/^(.+)d\d*$/)?.[1];
+    if (prefix && names.has(prefix)) {
+      const other = prefix.toUpperCase();
+      warnings.push({ tab: "basico", text: `${where}: "${label.trim()}" pode ser lido como ${other} mais um dado (${other}d). Prefira outra sigla.` });
+    }
+  }
+  const values = startValues(data, scope);
+  for (const r of data.resources) {
+    if (!r.lock.on) continue;
+    const name = r.label || "barra sem nome";
+    const { onZero, amount } = lockNumbers(r, scope, values);
+    const { type } = r.lock.unlock;
+    if (type === "valor" && onZero !== null && amount !== null && onZero >= amount) {
+      warnings.push({ tab: "ficha", text: `Barra ${name}: ao travar ela vai a ${onZero}, que já alcança o valor de destrave (${amount}); destrava na primeira mudança.` });
+    }
+    const heals = data.rolls.some((roll) => roll.targets.some((t) => t.bar === r.key && t.op === "somar"));
+    if (type === "valor" && !r.lock.regenWhileLocked && !heals) {
+      warnings.push({ tab: "ficha", text: `Barra ${name}: nada a recupera enquanto travada, então só o mestre destrava.` });
+    }
+  }
+  return warnings;
+}
+
 const sections = (list) =>
   list.map((s, i) => ({ id: `s${i}`, title: s.title, content: s.text.split(/\n+/).filter((line) => line.trim()) }));
 
 /** Dados do banco → pacote de sistema. Uma conta inválida vale 0, sem derrubar o app. */
 export function buildPack(input) {
   const data = fillSystem(input);
-  const { modifier, mod, compile } = formulaTools(data);
-  const compiled = (text) => compile(text).run || (() => 0);
+  const { modifier, mod, compile } = formulaScope(data);
+  const compiled = (text, round) => compile(text, { round }).run || (() => 0);
   const attributes = data.attributes.map((a) => ({ key: a.key, label: a.label.trim(), core: a.core, initial: Number(a.initial) || 0 }));
   const initial = Object.fromEntries(attributes.map((a) => [a.key, a.initial]));
   const valuesFor = (level, stat) => ({
@@ -346,7 +551,7 @@ export function buildPack(input) {
   const bars = {};
   const resources = data.resources.map((r) => {
     const maxKey = `max${r.key[0]?.toUpperCase()}${r.key.slice(1)}`;
-    const defaultMax = onSheet(compiled(r.max));
+    const defaultMax = onSheet(compiled(r.max, r.round.max));
     bars[r.key] = defaultMax({ level: startLevel, stats: initial });
     // Com dado de vida, o máximo inicial é gravado e cresce a cada nível. Sem ele, segue a conta.
     if (r.key === "hp" && data.levelUp.die) bars[maxKey] = bars.hp;
@@ -358,12 +563,12 @@ export function buildPack(input) {
       defaultMax,
       maxEditable: r.editable,
       restOnRest: r.rest,
-      ...(r.lock ? { overheat: r.key } : {}),
-      ...(r.regen.trim() ? { turnRegen: onSheet(compiled(r.regen)) } : {}),
+      ...(r.lock.on ? { overheat: r.key } : {}),
+      ...(r.regen.trim() ? { turnRegen: onSheet(compiled(r.regen, r.round.regen)) } : {}),
     };
   });
 
-  const discount = compileFormula(data.fieldDiscount, ["NIVEL"]).run || (() => 0);
+  const discount = compileFormula(data.fieldDiscount, ["NIVEL"], {}, { round: data.rounds.fieldDiscount }).run || (() => 0);
   const { name: specialName, multiple, detail, recover } = data.special;
   return {
     id: data.id,
@@ -389,7 +594,7 @@ export function buildPack(input) {
       resources,
       skills: data.skills.map((s) => ({ key: s.key, label: s.label, attribute: s.attribute || null })),
       derived: data.derived.map((d) => {
-        const run = compiled(d.formula);
+        const run = compiled(d.formula, d.round);
         const modKey = d.adjust ? `${ADJUST_PREFIX}${d.key}` : undefined;
         return {
           key: d.key,

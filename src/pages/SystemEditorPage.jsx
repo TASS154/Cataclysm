@@ -12,6 +12,7 @@ import {
   buildPack,
   fillSystem,
   finishSystem,
+  systemWarnings,
   validateSystem,
   withKeys,
 } from "../systems/custom";
@@ -157,6 +158,7 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
       });
   }, [systemId]);
 
+  const warnings = useMemo(() => (draft ? systemWarnings(draft) : []), [draft]);
   const dirty = !!saved && JSON.stringify(draft) !== JSON.stringify(fillSystem(saved));
   useEffect(() => {
     if (!dirty) return;
@@ -268,6 +270,21 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
                   {TABS.find((t) => t.id === e.tab).label}
                 </button>{" "}
                 {e.text}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {warnings.length > 0 && (
+        <div className="card sys-warnings" role="status">
+          <strong>Atenção (não impede de salvar):</strong>
+          <ul>
+            {warnings.map((w, i) => (
+              <li key={i}>
+                <button type="button" className="sys-error-link" onClick={() => setTab(w.tab)}>
+                  {TABS.find((t) => t.id === w.tab).label}
+                </button>{" "}
+                {w.text}
               </li>
             ))}
           </ul>
@@ -429,7 +446,7 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
                       />
                       <Check label="Volta ao descansar" checked={r.rest} onChange={(rest) => patch({ rest })} />
                       <Check label="Jogador pode mudar o máximo" checked={r.editable} onChange={(editable) => patch({ editable })} />
-                      {r.key !== "hp" && <Check label="Trava ao zerar (overheat)" checked={r.lock} onChange={(lock) => patch({ lock })} />}
+                      {r.key !== "hp" && <Check label="Trava ao zerar (overheat)" checked={r.lock.on} onChange={(on) => patch({ lock: { ...r.lock, on } })} />}
                     </>
                   )}
                 </ItemList>

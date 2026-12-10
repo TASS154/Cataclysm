@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "vite";
 import { compileFormula } from "../src/systems/formula.js";
-import { TEMPLATES, buildPack, fillSystem, finishSystem, newKey, validateSystem } from "../src/systems/custom.js";
+import { TEMPLATES, buildPack, fillSystem, finishSystem, newKey, systemWarnings, validateSystem } from "../src/systems/custom.js";
 
 const calc = (text, values = {}) => compileFormula(text, Object.keys(values)).run(values);
 const template = (id) => ({ ...TEMPLATES.find((t) => t.id === id).data, id: "sis-teste", name: "Teste" });
@@ -161,4 +161,46 @@ test("em sistema de rolar abaixo, vantagem fica com o menor dado", () => {
   assert.equal(percent.testDice("disadvantage"), "2d100kh1");
   assert.equal(simple.testDice("advantage"), "2d20kh1");
   assert.deepEqual(percent.skillCheck("lutar", { skills: { lutar: 45 } }), { attributeKey: "puro", bonus: 45, title: "Lutar" });
+});
+
+test("formato novo sobrevive a fillSystem e ao JSON, e lock antigo é convertido", () => {
+  const data = fillSystem({
+    name: "X",
+    attributes: [{ key: "for", label: "FOR" }],
+    formulas: [{ key: "bonus", label: "BONUS", formula: "NIVEL * 5", round: "cima", lixo: 1 }],
+    choiceRules: [{ key: "r1", field: "race", value: "Yotun", bonuses: [{ target: "atributo", key: "for", formula: "BONUS" }] }],
+    rolls: [{ key: "cura", label: "Cura", formula: "2d8", targets: [{ bar: "hp", op: "somar" }] }],
+    resources: [{ key: "hp", label: "Vida", max: "10", lock: true, levelGain: "1d8" }],
+    infoFields: [{ key: "race", label: "Raça", type: "lista", options: ["Yotun", 3, ""] }],
+  });
+  assert.equal(data.formulas[0].lixo, undefined);
+  assert.equal(data.formulas[0].round, "cima");
+  assert.equal(data.choiceRules[0].bonuses[0].round, "baixo");
+  assert.deepEqual(data.resources[0].lock.unlock, { type: "valor", amount: "MAX / 2" });
+  assert.equal(data.resources[0].lock.on, true);
+  assert.deepEqual(data.infoFields[0].options, ["Yotun", "3"]);
+  assert.deepEqual(fillSystem(JSON.parse(JSON.stringify(data))), data);
+});
+
+test("validação: fórmula salva com ciclo, dado em campo de valor, alvo inexistente", () => {
+  const base = { name: "X", attributes: [{ key: "for", label: "FOR" }], levelUp: { points: 0 } };
+  const errs = (extra) => validateSystem({ ...base, ...extra }).map((e) => e.text).join("\n");
+  assert.match(errs({ formulas: [{ label: "A", formula: "B" }, { label: "B", formula: "A + 1" }] }), /ciclo/i);
+  assert.match(errs({ formulas: [{ label: "A", formula: "1d6" }] }), /não rola dados/);
+  assert.match(errs({ choiceRules: [{ field: "nada", value: "x", bonuses: [] }] }), /campo/i);
+  assert.match(errs({ choiceRules: [{ field: "race", value: "x", bonuses: [{ target: "atributo", key: "zzz", formula: "1" }] }] }), /atributo/i);
+  assert.match(errs({ rolls: [{ label: "R", formula: "1d6", targets: [{ bar: "zzz", op: "somar" }] }] }), /barra/i);
+  assert.equal(errs({ rolls: [{ label: "R", formula: "FORd6 + BONUS", targets: [{ bar: "hp", op: "somar" }] }], formulas: [{ label: "BONUS", formula: "NIVEL" }] }), "");
+});
+
+test("avisos: sigla que colide com NOMEdM e trava que não destrava", () => {
+  const warn = (extra) => systemWarnings(fillSystem({ name: "X", levelUp: { points: 0 }, ...extra })).map((w) => w.text).join("\n");
+  assert.match(warn({ attributes: [{ key: "a", label: "COND" }, { key: "b", label: "CON" }] }), /COND/);
+  assert.match(warn({ resources: [{ key: "hp", label: "Vida", max: "10", lock: { on: true, onZero: "MAX", unlock: { type: "valor", amount: "MAX / 2" } } }] }), /destrava/i);
+  assert.match(warn({ resources: [{ key: "hp", label: "Vida", max: "10", regen: "", lock: { on: true, regenWhileLocked: false, unlock: { type: "valor", amount: "MAX" } } }] }), /só o mestre/i);
+});
+
+test("sistema antigo continua válido e sem avisos novos", () => {
+  const old = { ...template("d20"), resources: [{ key: "hp", label: "PV", max: "8", lock: true }] };
+  assert.deepEqual(validateSystem(old), []);
 });
