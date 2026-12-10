@@ -336,6 +336,33 @@ test("vida por nível por conta não deixa dados soltos no registro", () => {
   assert.equal(snapshot.gain, 0);
 });
 
+const drain = await load({
+  ...template("simples"), id: "sis-dreno", name: "Dreno", levelUp: { points: 0 },
+  resources: [
+    { key: "hp", label: "Vida", color: "bar-red", max: "10" },
+    lockBar("mana", "Mana", {}),
+  ],
+  rolls: [{ key: "dreno", label: "Dreno", formula: "2d6", round: "baixo", targets: [{ bar: "hp", op: "somar" }, { bar: "mana", op: "subtrair" }] }],
+});
+const drainBase = drain.buildUpdatedSheet({ id: "a", level: 1, stats: {} });
+
+test("rolagem soma e subtrai em barras, com limites e trava", () => {
+  const out = drain.applyRollToBars({ ...drainBase, bars: { ...drainBase.bars, hp: 8, mana: 3 } }, "dreno", 5);
+  assert.deepEqual([out.sheet.bars.hp, out.sheet.bars.mana], [10, 0]);
+  assert.deepEqual(out.changes, [{ key: "hp", from: 8, to: 10 }, { key: "mana", from: 3, to: 0 }]);
+  assert.equal(drain.canSpendResource(out.sheet, "mana"), false);
+  const locked = drain.syncOverheatFlags({ ...drainBase, bars: { ...drainBase.bars, hp: 8, mana: 0 } });
+  assert.equal(drain.applyRollToBars(locked, "dreno", 5).error, "Mana está travada.");
+  assert.equal(locked.bars.hp, 8);
+});
+
+test("rollSheetRoll rola a conta da rolagem", () => {
+  const out = drain.rollSheetRoll(drainBase, "dreno", () => 3);
+  assert.equal(out.total, 6);
+  assert.equal(out.dice.length, 2);
+  assert.equal(drain.rollSheetRoll(drainBase, "nada").total, 0);
+});
+
 test("sistema antigo com dado de vida segue como hoje", async () => {
   const old = await load({ ...template("d20"), id: "sis-velho", name: "Velho" });
   const s = old.buildUpdatedSheet({ id: "a", level: 1, bars: { hp: 8, maxHp: 8 }, stats: {} });

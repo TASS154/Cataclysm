@@ -29,6 +29,10 @@ import {
   unlockBar,
   normalizeEffect,
   skillCheck,
+  clearReleased,
+  SHEET_ROLLS,
+  rollSheetRoll,
+  applyRollToBars,
 } from "../utils/rampageRules";
 import { isMestreAccount } from "../utils/mestreAccount";
 import {
@@ -429,7 +433,23 @@ export default function CharacterSheet({
     const max = getBarMaxForKey(barKey, s);
     const cur = Number(s.bars[barKey]) || 0;
     s.bars[barKey] = Math.min(max, Math.max(0, cur + sign * amount));
-    onUpdateSheet(s);
+    onUpdateSheet(clearReleased(s));
+    setTimeout(() => onSave(), 0);
+  };
+
+  /** Rola uma rolagem da ficha, mostra no feed/dados e grava o efeito nas barras. */
+  const useSheetRoll = (rollKey) => {
+    const def = SHEET_ROLLS.find((r) => r.key === rollKey);
+    if (!def) return;
+    const { total, dice } = rollSheetRoll(sheet, rollKey);
+    const out = applyRollToBars(sheet, rollKey, total);
+    if (out.error) {
+      notifyError(out.error);
+      return;
+    }
+    const shown = dice.map((d) => d.value).join("+");
+    if (onRollAbility && !onRollAbility(String(total), shown ? `${def.label} (${shown})` : def.label)) return;
+    onUpdateSheet(out.sheet);
     setTimeout(() => onSave(), 0);
   };
 
@@ -752,6 +772,21 @@ export default function CharacterSheet({
                   Enter − última barra
                 </span>
               </div>
+              {SHEET_ROLLS.length > 0 && (
+                <div className="bar-step-toolbar" style={{ flexWrap: "wrap", gap: "6px" }}>
+                  {SHEET_ROLLS.map((r) => (
+                    <button
+                      key={r.key}
+                      type="button"
+                      className="btn-outline small"
+                      title={`${r.formula}: ${r.targets.map((x) => `${x.op === "subtrair" ? "−" : "+"}${getResource(x.bar)?.label || x.bar}`).join(", ")}`}
+                      onClick={() => useSheetRoll(r.key)}
+                    >
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               {RESOURCES.map((res) => {
                 const parts = ["bars", res.key];
                 const value = sheet.bars?.[res.key] || 0;
@@ -771,7 +806,7 @@ export default function CharacterSheet({
                             const s = JSON.parse(JSON.stringify(sheet));
                             if (!s.bars) s.bars = {};
                             s.bars[res.key] = e.target.value === "" ? 0 : Number(e.target.value);
-                            onUpdateSheet(s);
+                            onUpdateSheet(clearReleased(s));
                           }}
                           onBlur={onSave}
                           className="input-number bar-input"

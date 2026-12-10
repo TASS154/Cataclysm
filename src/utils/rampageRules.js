@@ -344,6 +344,41 @@ function rollStatsOf(sheet) {
   return stats;
 }
 
+/** Rolagens da ficha (pacote personalizado); pacote de código não tem. */
+export const SHEET_ROLLS = SHEET.rolls || [];
+
+/** Rola a conta de uma rolagem da ficha. Rolagem que não existe vale 0, sem dados. */
+export function rollSheetRoll(sheet, rollKey, roller) {
+  const r = SHEET_ROLLS.find((x) => x.key === rollKey);
+  const engine = SHEET.engine;
+  if (!r || !engine) return { total: 0, dice: [], capped: false };
+  return engine.roll(r.formula, sheet, rollStatsOf(sheet), { round: r.round, roller });
+}
+
+/**
+ * Aplica o total de uma rolagem nas barras dela: soma ou subtrai, entre 0 e o máximo.
+ * Recusa se alguma barra a diminuir estiver travada.
+ */
+export function applyRollToBars(sheet, rollKey, total) {
+  const r = SHEET_ROLLS.find((x) => x.key === rollKey);
+  if (!r) return { error: "Rolagem não encontrada." };
+  const value = Number(total) || 0;
+  const targets = r.targets.map((t) => ({ ...t, res: getResource(t.bar) })).filter((t) => t.res);
+  for (const t of targets) {
+    if (t.op === "subtrair" && !canSpendResource(sheet, t.res.key)) return { error: `${t.res.label} está travada.` };
+  }
+  let s = { ...sheet, bars: { ...(sheet?.bars || {}) } };
+  const changes = [];
+  for (const { res, op } of targets) {
+    const from = Number(s.bars[res.key]) || 0;
+    const to = Math.min(resourceMax(res, s), Math.max(0, from + (op === "subtrair" ? -value : value)));
+    s.bars[res.key] = to;
+    changes.push({ key: res.key, from, to });
+  }
+  s = clearOverheatIfRecovered(syncOverheatFlags(s));
+  return { sheet: s, changes };
+}
+
 /** Barras com vida por nível escrita como conta, na ordem do sistema. */
 export const levelGainResources = () => RESOURCES.filter((r) => r.levelGain && r.fixedMax == null);
 
