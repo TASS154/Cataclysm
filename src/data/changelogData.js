@@ -1,7 +1,32 @@
 /** Versão exibida no badge de novidades (login). Incremente a cada release. */
-export const APP_CHANGELOG_VERSION = "3.6.0";
+export const APP_CHANGELOG_VERSION = "3.7.0";
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: "3.7.0",
+    date: "2026-12-10",
+    title: "Regras próprias nos sistemas",
+    sections: [
+      {
+        heading: "Para o mestre",
+        items: [
+          "Fórmulas salvas: dê um nome a uma conta, como BONUS_RACA = NIVEL * 5, e use esse nome em qualquer outra.",
+          "Bônus por escolha: se a Raça for Yotun, a ficha ganha bônus em atributo, teste, perícia, máximo de barra ou valor calculado.",
+          "Vida por nível escrita como conta, com dados: 1d8 + mod(CON).",
+          "Barras que travam ao zerar com regras próprias: para onde vão, se regeneram e quando destravam (valor, rodadas, turnos, nível ou só você).",
+          "Rolagens na ficha, como Cura 2d8, que somam ou tiram de barras.",
+          "Escolha como cada conta arredonda: para baixo, para cima ou para o mais próximo. O erro aparece enquanto você digita.",
+          "Campos do personagem podem ser uma lista de opções.",
+        ],
+      },
+      {
+        heading: "Para todos",
+        items: [
+          "A ficha mostra de onde vem cada bônus, e avisa o que subiu quando um bônus aumenta.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.6.0",
     date: "2026-12-08",

@@ -12,10 +12,13 @@ import {
   buildPack,
   fillSystem,
   finishSystem,
+  formulaScope,
   systemWarnings,
   validateSystem,
   withKeys,
 } from "../systems/custom";
+import { compileFormula } from "../systems/formula";
+import FormulaInput from "../components/FormulaInput";
 import AutoTextarea from "../ui/AutoTextarea";
 import { confirmDialog, notifyError, toast } from "../ui/feedback";
 import "./SystemEditorPage.css";
@@ -26,6 +29,24 @@ const TABS = [
   { id: "jogo", label: "Jogo" },
   { id: "textos", label: "Textos" },
 ];
+/** Contas que só enxergam um nome: a do modificador (VALOR) e a do desconto (NIVEL). */
+const MODIFIER_SCOPE = { compile: (text, options) => compileFormula(text, ["VALOR"], {}, options) };
+const DISCOUNT_SCOPE = { compile: (text, options) => compileFormula(text, ["NIVEL"], {}, options) };
+const UNLOCKS = [
+  { value: "valor", label: "Ao chegar a um valor", amount: "Destrava em (pode usar MAX)" },
+  { value: "rodadas", label: "Depois de rodadas", amount: "Quantas rodadas" },
+  { value: "turnos", label: "Depois de turnos do personagem", amount: "Quantos turnos" },
+  { value: "nivel", label: "Ao chegar a um nível", amount: "Nível" },
+  { value: "manual", label: "Só pelo mestre" },
+];
+const BONUS_TARGETS = [
+  { value: "atributo", label: "Atributo", list: "attributes" },
+  { value: "teste", label: "Teste de atributo", list: "attributes" },
+  { value: "pericia", label: "Perícia", list: "skills" },
+  { value: "barraMax", label: "Máximo de barra", list: "resources" },
+  { value: "calculado", label: "Valor calculado", list: "derived" },
+];
+const ROLL_TARGET = { bar: "hp", op: "somar" };
 
 /** Lista de itens com adicionar, remover e subir. `children(item, patch)` desenha os campos de cada um. */
 function ItemList({ name, items, onChange, blank, addLabel, max, locked = () => false, children }) {
@@ -159,6 +180,7 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
   }, [systemId]);
 
   const warnings = useMemo(() => (draft ? systemWarnings(draft) : []), [draft]);
+  const scope = useMemo(() => (draft ? formulaScope(draft) : null), [draft]);
   const dirty = !!saved && JSON.stringify(draft) !== JSON.stringify(fillSystem(saved));
   useEffect(() => {
     if (!dirty) return;
@@ -189,6 +211,7 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
   const setLevelUp = (patch) => set({ levelUp: { ...draft.levelUp, ...patch } });
   const setFocus = (patch) => set({ focus: { ...draft.focus, ...patch } });
   const setSpecial = (patch) => set({ special: { ...draft.special, ...patch } });
+  const setRounds = (patch) => set({ rounds: { ...draft.rounds, ...patch } });
   const listProps = (list) => ({
     items: draft[list],
     max: LIMITS[list],
@@ -250,7 +273,13 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
   };
 
   const siglas = draft.attributes.map((a) => a.label).filter(Boolean);
+  const formulaSiglas = draft.formulas.map((f) => f.label).filter(Boolean);
   const modifierKind = !draft.modifier ? "value" : draft.modifier === D20_MODIFIER ? "d20" : "own";
+  /** Fixa as chaves de uma lista antes de um item dela ser escolhido num menu (itens novos ainda não têm chave). */
+  const keyList = (list) => set({ [list]: keyed[list] });
+  const hpGain = draft.resources.find((r) => r.key === "hp")?.levelGain.trim();
+  const legacyDie = Number(saved.levelUp?.die) > 0 || draft.levelUp.die > 0;
+  const fieldOptions = (key) => draft.infoFields.find((x) => x.key === key && x.type === "lista")?.options.filter((o) => o.trim());
 
   return (
     <main className="page sys-page view-enter">
@@ -362,7 +391,14 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
                     </select>
                   </Field>
                   {modifierKind === "own" && (
-                    <Text label="Conta (use VALOR)" value={draft.modifier} onChange={(modifier) => set({ modifier: modifier || " " })} />
+                    <FormulaInput
+                      label="Conta (use VALOR)"
+                      scope={MODIFIER_SCOPE}
+                      value={draft.modifier}
+                      onChange={(modifier) => set({ modifier: modifier || " " })}
+                      round={draft.rounds.modifier}
+                      onRound={(modifier) => setRounds({ modifier })}
+                    />
                   )}
                 </div>
               </section>
@@ -395,6 +431,29 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
                   )}
                 </ItemList>
               </section>
+
+              <section>
+                <h2>Fórmulas salvas</h2>
+                <p className="muted">
+                  Dê uma sigla a uma conta e use essa sigla em qualquer outra, como BONUS_RACA = NIVEL * 5. Não rolam dados.
+                </p>
+                <ItemList name="fórmula" {...listProps("formulas")} addLabel="+ Fórmula">
+                  {(f, patch) => (
+                    <>
+                      <Text label="Sigla" placeholder="BONUS_RACA" maxLength={30} value={f.label} onChange={(label) => patch({ label })} />
+                      <FormulaInput
+                        label="Conta"
+                        placeholder="NIVEL * 5"
+                        scope={scope}
+                        value={f.formula}
+                        onChange={(formula) => patch({ formula })}
+                        round={f.round}
+                        onRound={(round) => patch({ round })}
+                      />
+                    </>
+                  )}
+                </ItemList>
+              </section>
             </>
           )}
           {tab === "ficha" && (
@@ -404,51 +463,127 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
                 <details className="sys-help">
                   <summary>Como escrever as contas</summary>
                   <p>
-                    Use números, + − * / e parênteses, com NIVEL{siglas.length > 0 && ` e as siglas (${siglas.join(", ")})`}. O resultado é
-                    arredondado para baixo.
+                    Use números, + − * / e parênteses, com NIVEL
+                    {siglas.length > 0 && `, as siglas (${siglas.join(", ")})`}
+                    {formulaSiglas.length > 0 && ` e as fórmulas salvas (${formulaSiglas.join(", ")})`}.
                   </p>
                   <p>
                     mod({siglas[0] || "FOR"}) dá o quanto o atributo soma na rolagem. Também há min(A; B), max(A; B), piso(A) e teto(A).
                   </p>
+                  <p>Ao lado de cada conta, escolha como arredondar: ↓ para baixo, ↑ para cima, ≈ para o mais próximo.</p>
+                  <p>
+                    Só a vida por nível e as rolagens rolam dados: 2d8, {siglas[0] || "FOR"}d8 (um d8 por ponto) ou mod({siglas[0] || "FOR"})d8.
+                    Nas contas da trava, MAX é o máximo da barra.
+                  </p>
                 </details>
                 <ItemList name="barra" {...listProps("resources")} addLabel="+ Barra" locked={(r) => r.key === "hp"}>
-                  {(r, patch) => (
-                    <>
-                      <Text
-                        label={r.key === "hp" ? "Nome (recebe o dano)" : "Nome"}
-                        placeholder="Mana"
-                        maxLength={24}
-                        value={r.label}
-                        onChange={(label) => patch({ label })}
+                  {(r, patch) => {
+                    const setLock = (change) => patch({ lock: { ...r.lock, ...change } });
+                    const setRound = (change) => patch({ round: { ...r.round, ...change } });
+                    const unlock = UNLOCKS.find((u) => u.value === r.lock.unlock.type);
+                    const gain = (
+                      <FormulaInput
+                        label={r.key === "hp" ? "Vida por nível (opcional)" : "Ganho por nível (opcional)"}
+                        placeholder={`1d8 + mod(${siglas[0] || "FOR"})`}
+                        dice
+                        optional
+                        scope={scope}
+                        value={r.levelGain}
+                        onChange={(levelGain) => patch({ levelGain })}
+                        round={r.round.levelGain}
+                        onRound={(levelGain) => setRound({ levelGain })}
                       />
-                      <Text
-                        label={r.key === "hp" && draft.levelUp.die ? "Máximo inicial" : "Máximo"}
-                        placeholder="10 + NIVEL * 5"
-                        maxLength={200}
-                        value={r.max}
-                        onChange={(max) => patch({ max })}
-                      />
-                      <Field label="Cor" className="sys-narrow">
-                        <select className="input-login" value={r.color} onChange={(e) => patch({ color: e.target.value })}>
-                          {BAR_COLORS.map((c) => (
-                            <option key={c.value} value={c.value}>
-                              {c.label}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                      <Text
-                        label="Recupera por turno"
-                        placeholder="Nada"
-                        maxLength={200}
-                        value={r.regen}
-                        onChange={(regen) => patch({ regen })}
-                      />
-                      <Check label="Volta ao descansar" checked={r.rest} onChange={(rest) => patch({ rest })} />
-                      <Check label="Jogador pode mudar o máximo" checked={r.editable} onChange={(editable) => patch({ editable })} />
-                      {r.key !== "hp" && <Check label="Trava ao zerar (overheat)" checked={r.lock.on} onChange={(on) => patch({ lock: { ...r.lock, on } })} />}
-                    </>
-                  )}
+                    );
+                    return (
+                      <>
+                        <Text
+                          label={r.key === "hp" ? "Nome (recebe o dano)" : "Nome"}
+                          placeholder="Mana"
+                          maxLength={24}
+                          value={r.label}
+                          onChange={(label) => patch({ label })}
+                        />
+                        <FormulaInput
+                          label={r.levelGain.trim() || (r.key === "hp" && draft.levelUp.die) ? "Máximo inicial" : "Máximo"}
+                          placeholder="10 + NIVEL * 5"
+                          scope={scope}
+                          value={r.max}
+                          onChange={(max) => patch({ max })}
+                          round={r.round.max}
+                          onRound={(max) => setRound({ max })}
+                        />
+                        <Field label="Cor" className="sys-narrow">
+                          <select className="input-login" value={r.color} onChange={(e) => patch({ color: e.target.value })}>
+                            {BAR_COLORS.map((c) => (
+                              <option key={c.value} value={c.value}>
+                                {c.label}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                        <FormulaInput
+                          label="Recupera por turno"
+                          placeholder="Nada"
+                          optional
+                          scope={scope}
+                          value={r.regen}
+                          onChange={(regen) => patch({ regen })}
+                          round={r.round.regen}
+                          onRound={(regen) => setRound({ regen })}
+                        />
+                        {r.key === "hp" ? (
+                          gain
+                        ) : (
+                          <details className="sys-sub-details">
+                            <summary>Ganho por nível{r.levelGain.trim() && `: ${r.levelGain.trim()}`}</summary>
+                            <p className="muted">Rolado a cada nível ganho e somado ao máximo.</p>
+                            {gain}
+                          </details>
+                        )}
+                        <Check label="Volta ao descansar" checked={r.rest} onChange={(rest) => patch({ rest })} />
+                        <Check label="Jogador pode mudar o máximo" checked={r.editable} onChange={(editable) => patch({ editable })} />
+                        {r.key !== "hp" && <Check label="Trava ao zerar" checked={r.lock.on} onChange={(on) => setLock({ on })} />}
+                        {r.key !== "hp" && r.lock.on && (
+                          <div className="sys-sub">
+                            <FormulaInput
+                              label="Ao zerar, vai para"
+                              placeholder="Fica em 0"
+                              optional
+                              extraNames={["MAX"]}
+                              scope={scope}
+                              value={r.lock.onZero}
+                              onChange={(onZero) => setLock({ onZero })}
+                            />
+                            <Field label="Destrava">
+                              <select
+                                className="input-login"
+                                value={r.lock.unlock.type}
+                                onChange={(e) => setLock({ unlock: { ...r.lock.unlock, type: e.target.value } })}
+                              >
+                                {UNLOCKS.map((u) => (
+                                  <option key={u.value} value={u.value}>
+                                    {u.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </Field>
+                            {unlock?.amount && (
+                              <FormulaInput
+                                label={unlock.amount}
+                                placeholder={r.lock.unlock.type === "valor" ? "MAX / 2" : "3"}
+                                extraNames={["MAX"]}
+                                scope={scope}
+                                value={r.lock.unlock.amount}
+                                onChange={(amount) => setLock({ unlock: { ...r.lock.unlock, amount } })}
+                              />
+                            )}
+                            <Check label="Regenera travada" checked={r.lock.regenWhileLocked} onChange={(regenWhileLocked) => setLock({ regenWhileLocked })} />
+                            <Check label="Descanso longo destrava" checked={r.lock.restUnlocks} onChange={(restUnlocks) => setLock({ restUnlocks })} />
+                          </div>
+                        )}
+                      </>
+                    );
+                  }}
                 </ItemList>
               </section>
 
@@ -459,14 +594,77 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
                   {(d, patch) => (
                     <>
                       <Text label="Nome" placeholder="Defesa" value={d.label} onChange={(label) => patch({ label })} />
-                      <Text
+                      <FormulaInput
                         label="Conta"
                         placeholder={`10 + ${siglas[0] || "NIVEL"}`}
-                        maxLength={200}
+                        scope={scope}
                         value={d.formula}
                         onChange={(formula) => patch({ formula })}
+                        round={d.round}
+                        onRound={(round) => patch({ round })}
                       />
                       <Check label="Jogador pode somar um ajuste" checked={d.adjust} onChange={(adjust) => patch({ adjust })} />
+                    </>
+                  )}
+                </ItemList>
+              </section>
+
+              <section>
+                <h2>Rolagens</h2>
+                <p className="muted">Botões na ficha que rolam uma conta e somam ou tiram o resultado de barras, como uma cura.</p>
+                <ItemList name="rolagem" {...listProps("rolls")} blank={{ ...ITEMS.rolls, targets: [ROLL_TARGET] }} addLabel="+ Rolagem">
+                  {(roll, patch) => (
+                    <>
+                      <Text label="Nome" placeholder="Cura" maxLength={40} value={roll.label} onChange={(label) => patch({ label })} />
+                      <FormulaInput
+                        label="Conta (pode rolar dados)"
+                        placeholder="2d8"
+                        dice
+                        scope={scope}
+                        value={roll.formula}
+                        onChange={(formula) => patch({ formula })}
+                        round={roll.round}
+                        onRound={(round) => patch({ round })}
+                      />
+                      <div className="sys-sublist">
+                        <ItemList
+                          name="alvo"
+                          items={roll.targets}
+                          max={10}
+                          blank={ROLL_TARGET}
+                          onChange={(targets) => patch({ targets })}
+                          addLabel="+ Barra"
+                          locked={() => roll.targets.length === 1}
+                        >
+                          {(t, patchTarget) => (
+                            <>
+                              <Field label="Barra">
+                                <select
+                                  className="input-login"
+                                  value={t.bar}
+                                  onChange={(e) => {
+                                    keyList("resources");
+                                    patchTarget({ bar: e.target.value });
+                                  }}
+                                >
+                                  {!keyed.resources.some((r) => r.key === t.bar) && <option value={t.bar}>Escolha a barra</option>}
+                                  {keyed.resources.map((r) => (
+                                    <option key={r.key} value={r.key}>
+                                      {r.label || "Barra sem nome"}
+                                    </option>
+                                  ))}
+                                </select>
+                              </Field>
+                              <Field label="Resultado" className="sys-narrow">
+                                <select className="input-login" value={t.op} onChange={(e) => patchTarget({ op: e.target.value })}>
+                                  <option value="somar">Soma</option>
+                                  <option value="subtrair">Tira</option>
+                                </select>
+                              </Field>
+                            </>
+                          )}
+                        </ItemList>
+                      </div>
                     </>
                   )}
                 </ItemList>
@@ -507,11 +705,13 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
                 </ItemList>
                 {draft.abilityTypes.some((t) => t.fields.trim()) && (
                   <div className="sys-fields">
-                    <Text
+                    <FormulaInput
                       label="Desconto no campo que o personagem domina, em % (pode usar NIVEL)"
-                      maxLength={200}
+                      scope={DISCOUNT_SCOPE}
                       value={draft.fieldDiscount}
                       onChange={(fieldDiscount) => set({ fieldDiscount })}
+                      round={draft.rounds.fieldDiscount}
+                      onRound={(fieldDiscount) => setRounds({ fieldDiscount })}
                     />
                   </div>
                 )}
@@ -519,12 +719,31 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
 
               <section>
                 <h2>Dados do personagem</h2>
-                <p className="muted">Campos de texto da aba Info.</p>
+                <p className="muted">Campos da aba Info. Uma lista deixa o jogador escolher entre as opções, como as raças.</p>
                 <ItemList name="campo" {...listProps("infoFields")} addLabel="+ Campo">
                   {(x, patch) => (
                     <>
                       <Text label="Nome" placeholder="Clã" maxLength={40} value={x.label} onChange={(label) => patch({ label })} />
-                      <Text label="Exemplo (opcional)" value={x.placeholder} onChange={(placeholder) => patch({ placeholder })} />
+                      <Field label="Tipo" className="sys-narrow">
+                        <select className="input-login" value={x.type} onChange={(e) => patch({ type: e.target.value })}>
+                          <option value="texto">Texto</option>
+                          <option value="lista">Lista</option>
+                        </select>
+                      </Field>
+                      {x.type === "lista" ? (
+                        <Field label="Opções, uma por linha" className="sys-wide">
+                          <AutoTextarea
+                            className="input-login"
+                            rows={3}
+                            maxLength={3000}
+                            placeholder={"Humano\nElfo\nYotun"}
+                            value={x.options.join("\n")}
+                            onChange={(e) => patch({ options: e.target.value.split("\n") })}
+                          />
+                        </Field>
+                      ) : (
+                        <Text label="Exemplo (opcional)" value={x.placeholder} onChange={(placeholder) => patch({ placeholder })} />
+                      )}
                     </>
                   )}
                 </ItemList>
@@ -561,23 +780,25 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
                     value={draft.levelUp.points}
                     onChange={(points) => setLevelUp({ points })}
                   />
-                  <Field label="Vida por nível">
-                    <select className="input-login" value={draft.levelUp.die} onChange={(e) => setLevelUp({ die: Number(e.target.value) })}>
-                      <option value={0}>Segue a conta da barra</option>
-                      {HP_DICE.map((n) => (
-                        <option key={n} value={n}>
-                          Rola 1d{n}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
+                  {legacyDie && (
+                    <Field label="Dado de vida">
+                      <select className="input-login" value={draft.levelUp.die} onChange={(e) => setLevelUp({ die: Number(e.target.value) })}>
+                        <option value={0}>Nenhum (use Vida por nível)</option>
+                        {HP_DICE.map((n) => (
+                          <option key={n} value={n}>
+                            Rola 1d{n}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  )}
                   {draft.levelUp.die > 0 && (
-                    <Field label="Mais um dado por ponto ganho em">
+                    <Field label="Atributo que dá vida">
                       <select
                         className="input-login"
                         value={draft.levelUp.hpAttribute}
                         onChange={(e) => {
-                          set({ attributes: keyed.attributes });
+                          keyList("attributes");
                           setLevelUp({ hpAttribute: e.target.value });
                         }}
                       >
@@ -594,6 +815,116 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
                   )}
                   <Check label="+1 automático no atributo inicial" checked={draft.levelUp.auto} onChange={(auto) => setLevelUp({ auto })} />
                 </div>
+                {draft.levelUp.die > 0 && (
+                  <p className="muted sys-note">
+                    {hpGain
+                      ? "A Vida por nível, na aba Ficha, está preenchida: ela é rolada no lugar do dado de vida."
+                      : `Equivale a 1d${draft.levelUp.die} por nível em Vida por nível, na aba Ficha.`}
+                  </p>
+                )}
+              </section>
+
+              <section>
+                <h2>Bônus por escolha</h2>
+                <p className="muted">
+                  Se um campo do personagem tiver um valor (Raça: Yotun), ele ganha os bônus. Maiúsculas e acentos não contam. As contas dos
+                  bônus enxergam os atributos sem bônus.
+                </p>
+                <ItemList name="regra" {...listProps("choiceRules")} addLabel="+ Regra">
+                  {(rule, patch) => {
+                    const options = fieldOptions(rule.field);
+                    return (
+                      <>
+                        <Field label="Campo">
+                          <select
+                            className="input-login"
+                            value={rule.field}
+                            onChange={(e) => {
+                              keyList("infoFields");
+                              patch({ field: e.target.value, value: "" });
+                            }}
+                          >
+                            {!keyed.infoFields.some((x) => x.key === rule.field) && <option value={rule.field}>Escolha o campo</option>}
+                            {keyed.infoFields.map((x) => (
+                              <option key={x.key} value={x.key}>
+                                {x.label || "Campo sem nome"}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                        {options?.length ? (
+                          <Field label="Valor">
+                            <select className="input-login" value={rule.value} onChange={(e) => patch({ value: e.target.value })}>
+                              {!options.includes(rule.value) && <option value={rule.value}>{rule.value || "Escolha o valor"}</option>}
+                              {options.map((o) => (
+                                <option key={o} value={o}>
+                                  {o}
+                                </option>
+                              ))}
+                            </select>
+                          </Field>
+                        ) : (
+                          <Text label="Valor" placeholder="Yotun" maxLength={80} value={rule.value} onChange={(value) => patch({ value })} />
+                        )}
+                        <div className="sys-sublist">
+                          <ItemList
+                            name="bônus"
+                            items={rule.bonuses}
+                            max={20}
+                            blank={ITEMS.choiceRules.bonuses[0]}
+                            onChange={(bonuses) => patch({ bonuses })}
+                            addLabel="+ Bônus"
+                            locked={() => rule.bonuses.length === 1}
+                          >
+                            {(b, patchBonus) => {
+                              const target = BONUS_TARGETS.find((t) => t.value === b.target);
+                              const items = keyed[target.list];
+                              return (
+                                <>
+                                  <Field label="Em">
+                                    <select className="input-login" value={b.target} onChange={(e) => patchBonus({ target: e.target.value, key: "" })}>
+                                      {BONUS_TARGETS.map((t) => (
+                                        <option key={t.value} value={t.value}>
+                                          {t.label}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </Field>
+                                  <Field label="Qual">
+                                    <select
+                                      className="input-login"
+                                      value={b.key}
+                                      onChange={(e) => {
+                                        keyList(target.list);
+                                        patchBonus({ key: e.target.value });
+                                      }}
+                                    >
+                                      {!items.some((x) => x.key === b.key) && <option value={b.key}>Escolha</option>}
+                                      {items.map((x) => (
+                                        <option key={x.key} value={x.key}>
+                                          {x.label || "Sem nome"}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </Field>
+                                  <FormulaInput
+                                    label="Quanto soma"
+                                    placeholder={formulaSiglas[0] || "NIVEL * 5"}
+                                    scope={scope}
+                                    value={b.formula}
+                                    onChange={(formula) => patchBonus({ formula })}
+                                    round={b.round}
+                                    onRound={(round) => patchBonus({ round })}
+                                  />
+                                </>
+                              );
+                            }}
+                          </ItemList>
+                        </div>
+                      </>
+                    );
+                  }}
+                </ItemList>
               </section>
 
               <section>

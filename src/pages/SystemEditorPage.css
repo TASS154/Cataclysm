@@ -24,6 +24,18 @@
 .sys-tabs { margin-bottom: 24px; }
 .sys-error-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .sys-errors ul, .sys-warnings ul { margin: 8px 0 0; padding-left: 20px; }
+.sys-formula-row { display: flex; gap: 6px; align-items: center; }
+.sys-formula-row .input-login { flex: 1; }
+.sys-round { flex-shrink: 0; }
+.sys-round button { flex: 0 0 auto; min-width: 30px; padding: 6px 4px; font-size: 14px; }
+.sys-formula-error { color: #f87171; font-size: 13px; }
+.sys-sub { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; flex-basis: 100%; padding-left: 12px; border-left: 2px solid var(--border-color); }
+.sys-sublist { flex-basis: 100%; min-width: 0; padding-left: 12px; border-left: 2px solid var(--border-color); }
+.sys-sublist .sys-list { margin-bottom: 8px; }
+.sys-sub-details { flex-basis: 100%; font-size: 14px; color: var(--text-secondary); }
+.sys-sub-details summary { cursor: pointer; }
+.sys-sub-details[open] summary { margin-bottom: 8px; }
+.sys-form p.sys-note { margin: 12px 0 0; }
 
 .sys-preview { position: sticky; top: 16px; display: grid; gap: 12px; }
 .sys-preview h2 { margin: 0; font-size: 1.1rem; }

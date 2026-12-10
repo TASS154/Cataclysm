@@ -24,14 +24,50 @@ O mestre abre **Menu › Sistemas de regras** e cria um sistema a partir de um m
 
 | Aba | O que define |
 |---|---|
-| Básico | nome, cores, dado dos testes (1d20, 2d6, 1d100…), somar e tirar alto ou tirar o valor ou menos, iniciativa, atributos e perícias |
-| Ficha | barras (máximo, recuperação por turno, descanso, trava ao zerar), valores calculados, tipos de habilidade com campos e desconto, dados do personagem, moedas e equipamento |
-| Jogo | subida de nível, pontos de sorte (Inspiração e Certeza no Cataclysm), resultados especiais do dado, regra do múltiplo (Air Break) e condições |
+| Básico | nome, cores, dado dos testes (1d20, 2d6, 1d100…), somar e tirar alto ou tirar o valor ou menos, iniciativa, atributos, perícias e fórmulas salvas |
+| Ficha | barras (máximo, recuperação por turno, vida ou ganho por nível, descanso, trava ao zerar e como destrava), valores calculados, rolagens, tipos de habilidade com campos e desconto, dados do personagem (texto ou lista), moedas e equipamento |
+| Jogo | subida de nível, bônus por escolha (raça, classe, origem), pontos de sorte (Inspiração e Certeza no Cataclysm), resultados especiais do dado, regra do múltiplo (Air Break) e condições |
 | Textos | regras, termos em destaque e lore |
 
 **Arquivos.** "Baixar" gera um JSON com `_meta.type: "system"`. Ao importar, `fillSystem` descarta o que não é do formato e o sistema entra como um novo, de quem importou.
 
-**Contas.** Aceitam `+ - * /`, parênteses, `NIVEL` e as siglas dos atributos, sem diferenciar maiúsculas ou acentos. Funções: `mod(FOR)` (quanto o atributo soma na rolagem), `min(A; B)`, `max(A; B)`, `piso(A)` e `teto(A)`. O resultado é arredondado para baixo. O texto é lido por `src/systems/formula.js` e nunca executado como código.
+**Contas.** Quase todo número do editor é uma conta. Aceitam `+ - * /`, parênteses, `NIVEL`, as siglas dos atributos e as fórmulas salvas, sem diferenciar maiúsculas ou acentos. Funções: `mod(FOR)` (quanto o atributo soma na rolagem), `min(A; B)`, `max(A; B)`, `piso(A)` e `teto(A)`. O editor confere cada conta enquanto você digita e mostra o erro embaixo do campo. O texto é lido por `src/systems/formula.js` e nunca executado como código.
+
+**Arredondamento.** Ao lado de cada conta há três botões: ↓ para baixo (o padrão, como sempre foi), ↑ para cima e ≈ para o mais próximo. Vale só para aquele campo e é aplicado no resultado final da conta.
+
+**Dados nas contas.** Só a vida por nível (e o ganho por nível das outras barras) e as rolagens rolam dados. Nos outros campos, uma conta com dado é recusada com "Este campo não rola dados. Use uma rolagem."
+
+- `2d8`, `d8` (o mesmo que `1d8`) e `3d8 + mod(DES) + FOR`;
+- `FORd8`: um d8 para cada ponto de FOR; `mod(FOR)d8`: um d8 para cada ponto do modificador; `(NIVEL + 1)d6`: a quantidade vem da conta;
+- os lados vão de 2 a 1000. Se a quantidade der menos de 1, não rola nada (vale 0). Acima de 100 dados, a rolagem para em 100 e avisa;
+- uma sigla que termina em `d` e números (`COND`) pode ser lida como dado. O editor avisa quando ela parece outra sigla mais um dado (`COND` = `CON` + `d`).
+
+**Fórmulas salvas.** Na aba Básico, dê uma sigla a uma conta (`BONUS_RACA = NIVEL * 5`) e use a sigla em qualquer outra. Segue as regras das siglas de atributo (sem espaço, sem repetir, sem colidir com `NIVEL`, funções ou dados). Pode usar atributos, `NIVEL` e outras fórmulas salvas, mas não em ciclo (A usa B e B usa A): o editor recusa. Não rola dados.
+
+**Atributos nas contas.** `FOR` numa conta vale a base da ficha mais os bônus por escolha que miram FOR. Para tirar um bônus, escreva `FOR - BONUS_RACA`. Há uma exceção, para não entrar em ciclo: **as contas dos bônus enxergam os atributos sem bônus** (e as fórmulas salvas que elas usam também). Por isso, `FOR - BONUS_RACA` tira o bônus exato quando a conta dele não lê atributos, como `NIVEL * 5`. Os modos ativos (os botões da ficha) continuam fora dos máximos das barras, como antes.
+
+**Bônus por escolha.** Na aba Jogo: "se o campo Raça for Yotun, ganha estes bônus". Escolha o campo (um dos dados do personagem), o valor e os bônus. Maiúsculas, acentos e espaços nas pontas não contam na comparação. Cada bônus é uma conta e vai em:
+
+- **Atributo:** soma no valor do atributo, e com isso em tudo que o usa;
+- **Teste de atributo:** soma só no que rola com o atributo: o teste, as perícias ligadas a ele, a iniciativa, as rolagens da ficha, a vida por nível, o dano das habilidades e a quantidade de dados de `FORd8`;
+- **Perícia**, **Máximo de barra** ou **Valor calculado**.
+
+Os bônus não são gravados na ficha: são refeitos a cada leitura. Trocar de raça tira os bônus antigos e põe os novos na hora. A ficha mostra de onde vem cada bônus (FOR 13, sendo 3 de Raça: Yotun). Quando um bônus sobe, por exemplo ao subir de nível, o jogador vê um aviso "Subiu", que fica na ficha até ele fechar. Para o jogador escolher em vez de digitar, mude o campo para **lista** na aba Ficha e escreva as opções, uma por linha.
+
+**Vida por nível.** Na barra de vida, "Vida por nível" é uma conta com dado (`1d8 + mod(CON)`), rolada uma vez para cada nível ganho, com os atributos já com os pontos novos. O total soma no máximo e na vida atual, e os dados aparecem na subida de nível. As outras barras têm a mesma opção, recolhida, como "Ganho por nível". Com ela preenchida, o campo Máximo vira o máximo inicial; os bônus de "Máximo de barra" somam por cima, sem ser gravados. Desfazer a subida de nível volta o máximo de antes.
+
+Sistemas antigos com dado de vida (`levelUp.die`) continuam iguais: um dado por nível, mais um por ponto no atributo que dá vida. Só eles mostram os menus "Dado de vida" e "Atributo que dá vida", com a dica "Equivale a 1d8 por nível em Vida por nível". Se a Vida por nível for preenchida, ela é rolada no lugar do dado.
+
+**Travas.** Uma barra (menos a vida) pode travar ao zerar: enquanto travada, não pode ser gasta. Ao ligar "Trava ao zerar", escolha:
+
+- **Ao zerar, vai para:** uma conta, que aceita `MAX` (o máximo da barra). Em branco, fica em 0;
+- **Destrava:** ao chegar a um valor (conta com `MAX`, como `MAX / 2`, o jeito antigo), depois de algumas rodadas, depois de alguns turnos do personagem, ao chegar a um nível, ou só pelo mestre. Rodadas e turnos só contam no controle de rodadas da sessão; fora dele, a barra espera outro destrave. O mestre sempre pode destravar à mão;
+- **Regenera travada:** se a recuperação por turno continua enquanto trava;
+- **Descanso longo destrava:** ligado por padrão.
+
+O editor avisa quando o valor ao zerar já alcança o de destrave (a barra destravaria na primeira mudança) e quando nada recupera a barra travada (só o mestre destravaria). Um sistema antigo com a trava ligada abre como "vai para 0, destrava em `MAX / 2`".
+
+**Rolagens.** Na aba Ficha, uma rolagem tem nome, uma conta que pode rolar dados (`2d8`) e as barras em que o resultado soma ou tira (Cura: `2d8`, soma em PV). Aparecem como botões na ficha. O resultado fica entre 0 e o máximo de cada barra, entra no histórico da sessão como as outras rolagens, e uma rolagem que tira de uma barra travada é recusada com aviso. Por enquanto elas não mostram os dados 3D: o feed mostra o total e os dados que caíram, como "Cura (5+3)".
 
 **Onde fica.** Em `systems/{id}` no Firestore, com `ownerUsername` e `updatedAt`. O navegador guarda uma cópia (`rpgSystemData`) para abrir sem esperar o banco e avisa quando há versão nova. `src/systems/custom.js` transforma esses dados num pacote igual aos descritos abaixo.
 
@@ -41,7 +77,7 @@ O mestre abre **Menu › Sistemas de regras** e cria um sistema a partir de um m
 
 **Sessões.** A sessão guarda o sistema do mestre. Só entram nela fichas desse sistema, e quem está usando outro recebe a opção de trocar.
 
-O que só existe em pacotes de código: conversão de fichas antigas, regra especial que não seja "múltiplo de", e contas com condições (dá para imitar com `min` e `max`, como no desconto do Cataclysm em `data.js`).
+O que só existe em pacotes de código: conversão de fichas antigas, regra especial que não seja "múltiplo de", e contas com condições (dá para imitar com `min` e `max`, como no desconto do Cataclysm em `data.js`, ou com bônus por escolha). Tokens de NPC não têm as barras do sistema, então não travam.
 
 ## Criar por código
 
@@ -62,7 +98,7 @@ O que só existe em pacotes de código: conversão de fichas antigas, regra espe
 
 Para usar o seu próprio projeto do Firebase, copie `.env.example` para `.env` e preencha as chaves `VITE_FIREBASE_*`. Sem isso, o app usa o banco do Cataclysm.
 
-`npm test` confere as fórmulas, os dados 3D, o descanso, a validade das sessões e a sincronização das fichas.
+`npm test` confere as fórmulas (com dados, arredondamento e fórmulas salvas), os bônus por escolha, a vida por nível, as travas, as rolagens da ficha, os dados 3D, o descanso, a validade das sessões e a sincronização das fichas.
 
 ## Formato do pacote
 
