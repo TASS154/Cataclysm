@@ -13,6 +13,14 @@ export function createEngine(data) {
   const saved = new Map((data.formulas || []).map((f) => [plain(f.label), f]));
   const initial = Object.fromEntries(data.attributes.map((a) => [a.key, Number(a.initial) || 0]));
 
+  const cache = new Map();
+  /** Cada conta é compilada uma vez por motor (roda a cada desenho da ficha). */
+  const compile = (formula, round) => {
+    const id = `${round}|${formula}`;
+    if (!cache.has(id)) cache.set(id, scope.compile(formula, { round }));
+    return cache.get(id);
+  };
+
   /** Nível, atributos por sigla e fórmulas salvas, calculadas em ordem. Conta com ciclo ou erro vale 0. */
   function values(sheet, stats) {
     const out = { nivel: Math.max(1, Number(sheet?.level) || 1) };
@@ -30,7 +38,7 @@ export function createEngine(data) {
         if (!state.has(dep)) resolve(dep);
         if (state.get(dep) === "busy" || bad.has(dep)) bad.add(name);
       }
-      const compiled = scope.compile(f.formula, { round: f.round });
+      const compiled = compile(f.formula, f.round);
       if (!bad.has(name) && compiled.run) out[name] = compiled.run(out);
       state.set(name, "done");
     };
@@ -55,7 +63,7 @@ export function createEngine(data) {
       if (!field || !chosen || chosen !== plain(rule.value)) continue;
       const source = `${field.label.trim()}: ${String(info[rule.field]).trim()}`;
       for (const b of rule.bonuses) {
-        const run = scope.compile(b.formula, { round: b.round }).run;
+        const run = compile(b.formula, b.round).run;
         found.push({ target: b.target, key: b.key, value: run ? run(base) : 0, source, ruleKey: rule.key });
       }
     }

@@ -27,7 +27,7 @@ import { isMestreAccount } from "../utils/mestreAccount";
 import { canSeeObject } from "../utils/loot";
 import { sessionPlayers } from "../utils/sessionPlayers";
 import { RESOURCES, TEST, resourceMax, skillCheck, statResolver } from "../utils/rampageRules";
-import { buildUpdatedSheet, getEffectiveStats } from "../utils/sheetModel";
+import { buildUpdatedSheet, getEffectiveStats, getRollStats } from "../utils/sheetModel";
 import { RollContext } from "../context/RollContext";
 import { hasLore, isFromActiveSystem, sheetSystemId, system } from "../systems";
 import { confirmDialog, notifyError, toast } from "../ui/feedback";
@@ -212,6 +212,7 @@ export default function EditorLayout({
   const characters = store.characters.filter(isFromActiveSystem);
   const foreign = store.characters.filter((c) => !isFromActiveSystem(c));
   const effectiveStats = useMemo(() => getEffectiveStats(sheet), [sheet]);
+  const rollStats = useMemo(() => getRollStats(sheet), [sheet]);
   const { session, isGM, feed, loaded } = useSessionFeed(sessionId, username);
   const diceSet = useActiveDiceSet(username);
   useTableDice(feed, loaded, username);
@@ -280,7 +281,7 @@ export default function EditorLayout({
     return roll;
   };
   const rollFromSheet = {
-    resolve: statResolver(effectiveStats),
+    resolve: statResolver(rollStats),
     rollText: rollAbility,
     rollAttribute: (key) => rollCheck({ attributeKey: key }),
     rollSkill: (key) => rollCheck(skillCheck(key, sheet)),
@@ -399,7 +400,7 @@ export default function EditorLayout({
           session={session}
           username={username}
           store={store}
-          stats={effectiveStats}
+          stats={rollStats}
           roll={rollAbility}
           rollShortcut={(shortcut) => diceRef.current.rollShortcut(shortcut)}
         />
@@ -585,6 +586,7 @@ export default function EditorLayout({
               <CharacterSheet
                 sheet={sheet}
                 effectiveStats={effectiveStats}
+                rollStats={rollStats}
                 onUpdateSheet={setSheet}
                 onSave={() => saveSheet()}
                 username={username}
@@ -631,7 +633,7 @@ export default function EditorLayout({
           <DiceRoller
             ref={diceRef}
             sheet={sheet}
-            effectiveStats={effectiveStats}
+            effectiveStats={rollStats}
             onCommitSheet={hasSheet ? commitSheet : null}
             username={username}
             sessionId={sessionId}
@@ -646,7 +648,7 @@ export default function EditorLayout({
               feed={feed}
               username={username}
               sheet={sheet}
-              stats={effectiveStats}
+              stats={rollStats}
               isGM={isGM}
               visible={feedVisible}
               people={people}

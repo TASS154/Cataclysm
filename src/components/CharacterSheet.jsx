@@ -25,6 +25,7 @@ import {
   resourceDefaultMax,
   normalizeOverheat,
   normalizeEffect,
+  skillCheck,
 } from "../utils/rampageRules";
 import {
   canUseKakaRays,
@@ -35,7 +36,7 @@ import {
 } from "../utils/userPersonalizations";
 import { system } from "../systems";
 import AutoTextarea from "../ui/AutoTextarea";
-import { getFocus } from "../utils/sheetModel";
+import { getFocus, getSheetBonuses } from "../utils/sheetModel";
 import "./CharacterSheet.css";
 
 const MAX_GALLERY_IMAGES = 24;
@@ -62,6 +63,7 @@ const MAGIC_FIELDS = ABILITY_TYPES.flatMap((t) => t.fields || []).filter((f, i, 
 export default function CharacterSheet({
   sheet,
   effectiveStats: effectiveStatsProp,
+  rollStats: rollStatsProp,
   onUpdateSheet,
   onSave,
   username,
@@ -75,6 +77,8 @@ export default function CharacterSheet({
 }) {
   const roll = useRoll();
   const effectiveStats = effectiveStatsProp || sheet.stats || {};
+  const rollStats = rollStatsProp || effectiveStats;
+  const ruleBonuses = getSheetBonuses(sheet);
   const [activeTab, setActiveTab] = useState(() => {
     return localStorage.getItem(`activeTab-${characterId}`) || "attributes";
   });
@@ -240,14 +244,14 @@ export default function CharacterSheet({
   };
 
   const getEffectiveCost = (ability) => abilityCost(sheet, ability);
-  const getAbilityDice = (ability) => abilityDice(ability, effectiveStats);
+  const getAbilityDice = (ability) => abilityDice(ability, rollStats);
 
   const useAbility = (ability) => {
     const commit = (next) => {
       onUpdateSheet(next);
       setTimeout(() => onSave(), 0);
     };
-    const problem = runAbility({ sheet, ability, stats: effectiveStats, roll: onRollAbility, commit });
+    const problem = runAbility({ sheet, ability, stats: rollStats, roll: onRollAbility, commit });
     if (problem) notifyError(problem);
   };
 
@@ -843,6 +847,11 @@ export default function CharacterSheet({
                   const baseVal = Number(v) || 0;
                   const effVal = Number(effectiveStats[k] ?? baseVal);
                   const modDelta = effVal - baseVal;
+                  const fromRules = ruleBonuses.filter((b) => b.target === "atributo" && b.key === k && b.value !== 0);
+                  const ruleTotal = fromRules.reduce((n, b) => n + b.value, 0);
+                  const ruleTip = fromRules.length
+                    ? `${effVal} (${effVal - ruleTotal} + ${fromRules.map((b) => `${b.value} de ${b.source}`).join(" + ")})`
+                    : undefined;
                   return (
                     <div key={k} className="stat-cell">
                       <button
@@ -871,8 +880,8 @@ export default function CharacterSheet({
                         </div>
                       )}
                       {modDelta !== 0 && (
-                        <div className="muted small" style={{ fontSize: "10px", marginTop: "2px" }}>
-                          Efetivo: {effVal} ({modDelta >= 0 ? "+" : ""}{modDelta})
+                        <div className="muted small" style={{ fontSize: "10px", marginTop: "2px" }} title={ruleTip}>
+                          Efetivo: {effVal} ({modDelta >= 0 ? "+" : ""}{modDelta}){ruleTip && <span className="rule-bonus-mark" aria-hidden="true"> ✦</span>}
                         </div>
                       )}
                     </div>
@@ -937,8 +946,8 @@ export default function CharacterSheet({
                   <h3 className="mt">Perícias</h3>
                   <ul className="skill-list">
                     {SKILLS.map((s) => {
-                      const bonus = Number(sheet.skills?.[s.key]) || 0;
-                      const total = bonus + (s.attribute ? rollModifier(effectiveStats[s.attribute]) : 0);
+                      const bonus = skillCheck(s.key, sheet).bonus;
+                      const total = bonus + (s.attribute ? rollModifier(rollStats[s.attribute]) : 0);
                       return (
                         <li key={s.key}>
                           <button type="button" className="stat-roll" aria-label={`Rolar ${s.label}`} onClick={() => roll.rollSkill(s.key)}>

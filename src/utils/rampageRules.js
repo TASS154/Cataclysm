@@ -28,10 +28,30 @@ export function testDice(mode = "normal") {
   return `${TEST.count + 1}d${TEST.sides}k${keepHigh ? "h" : "l"}${TEST.count}`;
 }
 
+/**
+ * Bônus das regras por escolha (raça, classe…) numa ficha; vazio em pacote de código.
+ * Recalcula base + modos aqui, sem importar o modelo da ficha (evita dependência circular).
+ */
+export function sheetBonuses(sheet) {
+  if (!SHEET.bonuses || !sheet) return [];
+  const base = sheet.stats || {};
+  const mods = {};
+  (sheet.modes || []).filter((m) => m.active).forEach((m) => {
+    Object.entries(m.modifiers || {}).forEach(([k, v]) => {
+      mods[k] = (mods[k] || 0) + Number(v);
+    });
+  });
+  const keys = Object.keys({ ...EMPTY_STATS, ...base });
+  return SHEET.bonuses(sheet, Object.fromEntries(keys.map((k) => [k, (Number(base[k]) || 0) + (Number(mods[k]) || 0)])));
+}
+
+const bonusSum = (sheet, target, key) => sheetBonuses(sheet).reduce((n, b) => (b.target === target && b.key === key ? n + b.value : n), 0);
+
 /** Atributo e bônus de uma perícia numa ficha. Perícia que o sistema não tem (mais) não soma nada. */
 export function skillCheck(key, sheet) {
   const skill = SKILLS.find((s) => s.key === key);
-  return { attributeKey: skill?.attribute || "puro", bonus: skill ? Number(sheet?.skills?.[key]) || 0 : 0, title: skill?.label };
+  const bonus = skill ? (Number(sheet?.skills?.[key]) || 0) + bonusSum(sheet, "pericia", key) : 0;
+  return { attributeKey: skill?.attribute || "puro", bonus, title: skill?.label };
 }
 /** Exemplo para os campos de dado, com um atributo que existe no sistema. */
 export const DICE_EXAMPLE = CORE_STATS.length ? `1d8+${STAT_LABELS[CORE_STATS[0]]}` : "1d8+2";
@@ -89,7 +109,7 @@ export function resourceDefaultMax(res, sheet, level = Number(sheet?.level) || 1
 
 export function resourceMax(res, sheet) {
   if (res.fixedMax != null) return res.fixedMax;
-  return Number(sheet?.bars?.[res.maxKey]) || resourceDefaultMax(res, sheet);
+  return (Number(sheet?.bars?.[res.maxKey]) || resourceDefaultMax(res, sheet)) + bonusSum(sheet, "barraMax", res.key);
 }
 
 /** { [chave do recurso]: máximo } */

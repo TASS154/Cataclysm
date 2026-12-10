@@ -8,6 +8,7 @@ import {
   clearOverheat,
   clearOverheatIfRecovered,
   getBarMaxes,
+  sheetBonuses,
   migrateStats,
   normalizeEffect,
   normalizeOverheat,
@@ -79,9 +80,25 @@ export function getEffectiveStats(sheet) {
     });
   });
   const allKeys = Object.keys({ ...emptySheet.stats, ...base });
+  const extra = {};
+  sheetBonuses(sheet).forEach((b) => {
+    if (b.target === "atributo") extra[b.key] = (extra[b.key] || 0) + b.value;
+  });
   return Object.fromEntries(
-    allKeys.map((k) => [k, (Number(base[k]) || 0) + (Number(mods[k]) || 0)])
+    allKeys.map((k) => [k, (Number(base[k]) || 0) + (Number(mods[k]) || 0) + (extra[k] || 0)])
   );
+}
+
+/** Bônus das regras por escolha na ficha (vazio em pacote de código). */
+export const getSheetBonuses = (sheet) => sheetBonuses(sheet);
+
+/** Atributos para rolar: os efetivos mais os bônus de teste. */
+export function getRollStats(sheet) {
+  const stats = getEffectiveStats(sheet);
+  sheetBonuses(sheet).forEach((b) => {
+    if (b.target === "teste" && b.key in stats) stats[b.key] += b.value;
+  });
+  return stats;
 }
 
 /** Completa uma ficha vinda do banco com os campos que faltam. */

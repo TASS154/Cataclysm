@@ -30,6 +30,7 @@ import { resourceMax, RESOURCES } from "../utils/rampageRules";
 import { rollFormula } from "../utils/dice";
 import { applyInitiative } from "../utils/roundTracker";
 import { statResolver } from "../utils/rampageRules";
+import { getRollStats } from "../utils/sheetModel";
 import { system } from "../systems";
 import { addSheetEffect, askEffect, changeSheetHp, sheetUndoKey } from "../services/combatActions";
 import { applyClocks } from "../services/clockService";
@@ -221,7 +222,7 @@ export default function SessionGmPanel({
         continue;
       }
       const sheet = isPlayer ? await fetchCharacterSheet(p.ownerUsername, p.characterId) : null;
-      const roll = rollFormula(system.dice.initiative, (name) => statResolver(sheet?.stats)(name) ?? 0);
+      const roll = rollFormula(system.dice.initiative, (name) => statResolver(sheet ? getRollStats(sheet) : undefined)(name) ?? 0);
       scores[p.id] = roll.total;
     }
     await saveTracker({ ...applyInitiative({ ...tracker, turnOrder: order }, scores), initiativeAt: Date.now() });

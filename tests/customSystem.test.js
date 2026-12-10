@@ -116,12 +116,32 @@ test("sem dado de vida, subir de nível segue a conta e dá para desfazer", () =
   assert.equal(simple.system.name, "Teste");
   const before = simple.buildUpdatedSheet({ id: "a", level: 1, bars: { hp: 12 }, stats: { cor: 0 } });
   assert.equal(simple.getBarMaxes(before).hp, 15);
+  assert.deepEqual(simple.getEffectiveStats(before), simple.getRollStats(before));
+  assert.equal(simple.getEffectiveStats(before).cor, 0);
   const { sheet, snapshot } = simple.applyLevelUpHp({ ...before, stats: { ...before.stats, cor: 1 } }, 1, 2, { rolls: [] });
   assert.equal(simple.getBarMaxes(sheet).hp, 22);
   assert.equal(sheet.bars.hp, 17);
   const undone = simple.undoLastLevelUp({ ...sheet, levelUpHistory: [{ ...snapshot, deltas: { cor: 1 } }] }).sheet;
   assert.equal(undone.bars.hp, 12);
   assert.equal(simple.getBarMaxes(undone).hp, 15);
+});
+
+const raced = await load({ ...template("simples"), id: "sis-raca", name: "Raça",
+  infoFields: [{ key: "race", label: "Raça" }],
+  skills: [{ key: "luta", label: "Luta", attribute: "cor" }],
+  choiceRules: [{ key: "y", field: "race", value: "yotun", bonuses: [
+    { target: "atributo", key: "cor", formula: "NIVEL * 5" }, { target: "teste", key: "agi", formula: "3" },
+    { target: "pericia", key: "luta", formula: "2" }, { target: "barraMax", key: "hp", formula: "4" } ] }] });
+
+test("bônus de escolha entram nos atributos, testes, perícias e máximos", () => {
+  const s = raced.buildUpdatedSheet({ id: "a", level: 2, stats: { cor: 1, agi: 0 }, characterInfo: { race: "Yotun" } });
+  assert.equal(raced.getEffectiveStats(s).cor, 11);
+  assert.equal(raced.getEffectiveStats(s).agi, 0);
+  assert.equal(raced.getRollStats(s).agi, 3);
+  assert.equal(raced.skillCheck("luta", s).bonus, 2);
+  assert.equal(raced.getBarMaxes(s).hp, 10 + 11 * 2 + 2 * 5 + 4);
+  const other = { ...s, characterInfo: { race: "Elfo" } };
+  assert.equal(raced.getEffectiveStats(other).cor, 1);
 });
 
 test("fichas antigas, sem sistema anotado, são do Cataclysm", () => {

@@ -6,7 +6,7 @@ import { getRollHistory, saveRollToHistory } from "../services/rollHistoryServic
 import { saveSessionRoll } from "../services/sessionRollService";
 import { updateSession } from "../services/sessionService";
 import { ALL_STATS, FOCUS, SKILLS, STAT_LABELS, TEST, critEffect, isSpecialTotal, rollModifier, skillCheck, statResolver, testDice } from "../utils/rampageRules";
-import { focusActiveText, getEffectiveStats } from "../utils/sheetModel";
+import { focusActiveText, getRollStats } from "../utils/sheetModel";
 import { notifyError, toast } from "../ui/feedback";
 import { system } from "../systems";
 import "./DiceRoller.css";
@@ -190,7 +190,7 @@ export default function DiceRoller({ sheet, effectiveStats, onCommitSheet, usern
         : picked === "normal"
           ? dice
           : MODES.find((m) => m.id === picked).label;
-    const base = own ? stats : getEffectiveStats(who);
+    const base = own ? stats : getRollStats(who);
     const mod = (attributeKey === "puro" ? 0 : rollModifier(base[attributeKey])) + (Number(bonus) || 0);
     const target = TEST.under && single && (attributeKey !== "puro" || mod !== 0) ? mod : null;
     const roll = await throwFormula(
