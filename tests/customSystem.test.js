@@ -8,6 +8,12 @@ import { TEMPLATES, buildPack, fillSystem, finishSystem, newKey, systemWarnings,
 
 const calc = (text, values = {}) => compileFormula(text, Object.keys(values)).run(values);
 const template = (id) => ({ ...TEMPLATES.find((t) => t.id === id).data, id: "sis-teste", name: "Teste" });
+/** Sistema antigo no estilo d20: dado de vida no lugar da vida por nível. */
+const oldD20 = () => ({
+  ...template("d20"),
+  resources: template("d20").resources.map((r) => ({ ...r, levelGain: "" })),
+  levelUp: { points: 0, die: 8, hpAttribute: "con" },
+});
 
 test("contas respeitam precedência, parênteses, vírgula decimal e acentos", () => {
   assert.equal(calc("2 + 3 * 4"), 14);
@@ -48,7 +54,7 @@ test("uma chave nova não repete as que já existem", () => {
 });
 
 test("o pacote calcula barras e valores pelo modificador", () => {
-  const pack = buildPack(template("d20"));
+  const pack = buildPack(oldD20());
   const sheet = { level: 5, stats: { for: 10, des: 16, con: 14, int: 8, sab: 10, car: 10 } };
   const stat = (k) => sheet.stats[k];
   assert.equal(pack.sheet.rollValue(8), -1);
@@ -239,7 +245,7 @@ test("avisos: sigla que colide com NOMEdM e trava que não destrava", () => {
 });
 
 test("sistema antigo continua válido e sem avisos novos", () => {
-  const old = { ...template("d20"), resources: [{ key: "hp", label: "PV", max: "8", lock: true }] };
+  const old = { ...oldD20(), resources: [{ key: "hp", label: "PV", max: "8", lock: true }] };
   assert.deepEqual(validateSystem(old), []);
 });
 
@@ -364,7 +370,7 @@ test("rollSheetRoll rola a conta da rolagem", () => {
 });
 
 test("sistema antigo com dado de vida segue como hoje", async () => {
-  const old = await load({ ...template("d20"), id: "sis-velho", name: "Velho" });
+  const old = await load({ ...oldD20(), id: "sis-velho", name: "Velho" });
   const s = old.buildUpdatedSheet({ id: "a", level: 1, bars: { hp: 8, maxHp: 8 }, stats: {} });
   const { sheet } = old.applyLevelUpHp(s, 1, 2, { rolls: [{ kind: "level", value: 5 }] });
   assert.equal(sheet.bars.maxHp, 13);

@@ -157,14 +157,14 @@ export const TEMPLATES = [
   {
     id: "d20",
     name: "Estilo d20",
-    hint: "Seis atributos que começam em 10 e somam (valor − 10) ÷ 2, com perícias e dado de vida.",
+    hint: "Seis atributos que começam em 10 e somam (valor − 10) ÷ 2, com perícias e vida por nível.",
     data: {
       modifier: D20_MODIFIER,
       initiative: "1d20+DES",
       attributes: attrs(10, "FOR", "DES", "CON", "INT", "SAB", "CAR"),
       skills: skills([["Atletismo", "for"], ["Acrobacia", "des"], ["Furtividade", "des"], ["Investigação", "int"], ["Percepção", "sab"], ["Persuasão", "car"]]),
       resources: [
-        { key: "hp", label: "PV", color: "bar-red", max: "8 + mod(CON)" },
+        { key: "hp", label: "PV", color: "bar-red", max: "8 + mod(CON)", levelGain: "1d8 + mod(CON)" },
         { key: "mana", label: "Mana", color: "bar-blue", max: "NIVEL * 4 + mod(INT)" },
       ],
       derived: [
@@ -175,7 +175,7 @@ export const TEMPLATES = [
         { key: "habilidade", label: "Habilidades" },
         { key: "magia", label: "Magias", resource: "mana" },
       ],
-      levelUp: { points: 0, die: 8 },
+      levelUp: { points: 0 },
       focus: { inspiration: "Inspiração", max: 1 },
       criticals: [
         { value: 1, title: "Falha crítica", detail: "" },

@@ -33,11 +33,11 @@ const TABS = [
 const MODIFIER_SCOPE = { compile: (text, options) => compileFormula(text, ["VALOR"], {}, options) };
 const DISCOUNT_SCOPE = { compile: (text, options) => compileFormula(text, ["NIVEL"], {}, options) };
 const UNLOCKS = [
-  { value: "valor", label: "Ao chegar a um valor", amount: "Destrava em (pode usar MAX)" },
-  { value: "rodadas", label: "Depois de rodadas", amount: "Quantas rodadas" },
-  { value: "turnos", label: "Depois de turnos do personagem", amount: "Quantos turnos" },
-  { value: "nivel", label: "Ao chegar a um nível", amount: "Nível" },
-  { value: "manual", label: "Só pelo mestre" },
+  { value: "valor", label: "Ao chegar a um valor", amount: "Destrava em (pode usar MAX)", start: "MAX / 2" },
+  { value: "rodadas", label: "Depois de rodadas", amount: "Quantas rodadas", start: "3" },
+  { value: "turnos", label: "Depois de turnos do personagem", amount: "Quantos turnos", start: "3" },
+  { value: "nivel", label: "Ao chegar a um nível", amount: "Nível", start: "NIVEL + 1" },
+  { value: "manual", label: "Só pelo mestre", start: "" },
 ];
 const BONUS_TARGETS = [
   { value: "atributo", label: "Atributo", list: "attributes" },
@@ -558,7 +558,10 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
                               <select
                                 className="input-login"
                                 value={r.lock.unlock.type}
-                                onChange={(e) => setLock({ unlock: { ...r.lock.unlock, type: e.target.value } })}
+                                onChange={(e) => {
+                                  const type = e.target.value;
+                                  setLock({ unlock: { type, amount: UNLOCKS.find((u) => u.value === type).start } });
+                                }}
                               >
                                 {UNLOCKS.map((u) => (
                                   <option key={u.value} value={u.value}>
@@ -570,8 +573,8 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
                             {unlock?.amount && (
                               <FormulaInput
                                 label={unlock.amount}
-                                placeholder={r.lock.unlock.type === "valor" ? "MAX / 2" : "3"}
-                                extraNames={["MAX"]}
+                                placeholder={unlock.start}
+                                extraNames={r.lock.unlock.type === "valor" ? ["MAX"] : []}
                                 scope={scope}
                                 value={r.lock.unlock.amount}
                                 onChange={(amount) => setLock({ unlock: { ...r.lock.unlock, amount } })}
