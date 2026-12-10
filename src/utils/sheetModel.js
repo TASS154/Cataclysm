@@ -92,6 +92,17 @@ export function getEffectiveStats(sheet) {
 /** Bônus das regras por escolha na ficha (vazio em pacote de código). */
 export const getSheetBonuses = (sheet) => sheetBonuses(sheet);
 
+/** Atributos crus da ficha (sem modos) mais os bônus de atributo e de teste das regras. Sem bônus, são os próprios `sheet.stats`. */
+export function getRuleRollStats(sheet) {
+  const bonuses = sheetBonuses(sheet).filter((b) => b.target === "atributo" || b.target === "teste");
+  if (!bonuses.length) return sheet?.stats;
+  const stats = { ...sheet.stats };
+  bonuses.forEach((b) => {
+    stats[b.key] = (Number(stats[b.key]) || 0) + b.value;
+  });
+  return stats;
+}
+
 /** Atributos para rolar: os efetivos mais os bônus de teste. */
 export function getRollStats(sheet) {
   const stats = getEffectiveStats(sheet);

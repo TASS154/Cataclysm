@@ -144,6 +144,15 @@ test("bônus de escolha entram nos atributos, testes, perícias e máximos", () 
   assert.equal(raced.getEffectiveStats(other).cor, 1);
 });
 
+test("iniciativa do mestre soma bônus de regra, mas não os modos", () => {
+  const s = raced.buildUpdatedSheet({ id: "a", level: 2, stats: { cor: 1, agi: 0 }, characterInfo: { race: "Yotun" }, modes: [{ active: true, modifiers: { agi: 7 } }] });
+  const stats = raced.getRuleRollStats(s);
+  assert.equal(stats.cor, 11);
+  assert.equal(stats.agi, 3);
+  const plainSheet = simple.buildUpdatedSheet({ id: "b", level: 1, stats: { cor: 1 }, modes: [{ active: true, modifiers: { cor: 5 } }] });
+  assert.equal(simple.getRuleRollStats(plainSheet).cor, 1);
+});
+
 test("fichas antigas, sem sistema anotado, são do Cataclysm", () => {
   assert.equal(simple.isFromActiveSystem({}), false);
   assert.equal(simple.isFromActiveSystem({ systemId: "sis-teste" }), true);
