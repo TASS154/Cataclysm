@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addDoc, collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
 import { db } from "../config/firebase";
-import { buildUpdatedSheet, emptySheet } from "../utils/sheetModel";
+import { buildUpdatedSheet, emptySheet, withBonusNotices } from "../utils/sheetModel";
 import { diffSheet, mergeSheet, sameValue } from "../utils/sheetSync";
 import { isFromActiveSystem, system } from "../systems";
 import { toast, notifyError } from "../ui/feedback";
@@ -54,25 +54,35 @@ export function useCharacters(username) {
   const statusTimerRef = useRef(null);
   const creatingRef = useRef(null);
 
-  const setSheet = useCallback((next) => {
+  const replaceSheet = useCallback((next) => {
     sheetRef.current = typeof next === "function" ? next(sheetRef.current) : next;
     setSheetState(sheetRef.current);
   }, []);
+
+  /** Toda mudança na ficha aberta passa por aqui: o que subiu de bônus vira aviso (sem motor de regras, nada muda). */
+  const setSheet = useCallback(
+    (next) =>
+      replaceSheet((prev) => {
+        const value = typeof next === "function" ? next(prev) : next;
+        return prev?.id && prev.id === value?.id ? withBonusNotices(prev, value) : value;
+      }),
+    [replaceSheet]
+  );
 
   const openSheet = useCallback(
     (data) => {
       const full = buildUpdatedSheet(data);
       baseRef.current = full;
-      setSheet(full);
+      replaceSheet(full);
     },
-    [setSheet]
+    [replaceSheet]
   );
 
   useEffect(() => {
     baseRef.current = null;
     setCharacters([]);
     setSelectedId(null);
-    setSheet(emptySheet);
+    replaceSheet(emptySheet);
     if (!username) return;
     setLoading(true);
     return onSnapshot(
@@ -95,14 +105,14 @@ export function useCharacters(username) {
         notifyError("Não foi possível carregar as fichas: " + err.message);
       }
     );
-  }, [username, setSheet]);
+  }, [username, replaceSheet]);
 
   // Abre a ficha escolhida e junta as mudanças remotas na que já está aberta.
   useEffect(() => {
     if (!selectedId) {
       if (baseRef.current) {
         baseRef.current = null;
-        setSheet(emptySheet);
+        replaceSheet(emptySheet);
       }
       return;
     }

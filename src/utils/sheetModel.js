@@ -58,6 +58,7 @@ export const emptySheet = {
   documents: [],
   galleryImages: [],
   lore: "",
+  pendingNotices: [],
   caArmorMod: 0,
   modes: [],
   diceShortcuts: [],
@@ -91,6 +92,23 @@ export function getEffectiveStats(sheet) {
 
 /** Bônus das regras por escolha na ficha (vazio em pacote de código). */
 export const getSheetBonuses = (sheet) => sheetBonuses(sheet);
+
+const MAX_NOTICES = 20;
+
+/** Devolve `next` com o que subiu desde `prev` acrescentado em `pendingNotices`. Sem motor de regras, devolve `next` como está. */
+export function withBonusNotices(prev, next) {
+  const engine = system.sheet.engine;
+  if (!engine || !prev || !next) return next;
+  const lines = engine.bonusNotices(sheetBonuses(prev), sheetBonuses(next));
+  if (!lines.length) return next;
+  const kept = Array.isArray(next.pendingNotices) ? next.pendingNotices : [];
+  const added = lines.filter((l) => !kept.includes(l));
+  if (!added.length) return next;
+  return { ...next, pendingNotices: [...kept, ...added].slice(-MAX_NOTICES) };
+}
+
+/** Limpa os avisos já lidos. */
+export const dismissNotices = (sheet) => ({ ...sheet, pendingNotices: [] });
 
 /** Atributos crus da ficha (sem modos) mais os bônus de atributo e de teste das regras. Sem bônus, são os próprios `sheet.stats`. */
 export function getRuleRollStats(sheet) {
@@ -153,6 +171,7 @@ export function buildUpdatedSheet(found) {
     documents: found.documents || [],
     galleryImages: Array.isArray(found.galleryImages) ? found.galleryImages : [],
     lore: found.lore != null ? found.lore : "",
+    pendingNotices: Array.isArray(found.pendingNotices) ? found.pendingNotices : [],
     modes: found.modes || [],
     diceShortcuts: found.diceShortcuts || [],
     focusType: found.focusType === "certainty" ? "certainty" : "inspiration",

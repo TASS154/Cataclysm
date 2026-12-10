@@ -37,7 +37,8 @@ import {
 } from "../utils/userPersonalizations";
 import { system } from "../systems";
 import AutoTextarea from "../ui/AutoTextarea";
-import { getFocus, getSheetBonuses } from "../utils/sheetModel";
+import { dismissNotices, getFocus, getSheetBonuses } from "../utils/sheetModel";
+import BonusNotices from "./BonusNotices";
 import "./CharacterSheet.css";
 
 const MAX_GALLERY_IMAGES = 24;
@@ -518,6 +519,14 @@ export default function CharacterSheet({
 
   return (
     <div className="character-sheet">
+      <BonusNotices
+        notices={sheet.pendingNotices}
+        isOwner={!sheet.owner || sheet.owner === username}
+        onDismiss={() => {
+          onUpdateSheet(dismissNotices(sheet));
+          onSave?.();
+        }}
+      />
       <Tabs tabs={TAB_CONFIG} activeTab={activeTab} onTabChange={setActiveTab} />
 
       {activeTab === "info" && (
@@ -583,15 +592,35 @@ export default function CharacterSheet({
                 {system.sheet.infoFields.map((f) => (
                   <div key={f.key} className="form-group">
                     <label htmlFor={`info-${f.key}`}>{f.label}</label>
-                    <input
-                      id={`info-${f.key}`}
-                      type="text"
-                      value={characterInfo[f.key] || ""}
-                      onChange={(e) => onUpdateSheet({ ...sheet, characterInfo: { ...sheet.characterInfo, [f.key]: e.target.value } })}
-                      onBlur={onSave}
-                      className="input-login"
-                      placeholder={f.placeholder}
-                    />
+                    {f.type === "lista" ? (
+                      <select
+                        id={`info-${f.key}`}
+                        value={characterInfo[f.key] || ""}
+                        onChange={(e) => {
+                          onUpdateSheet({ ...sheet, characterInfo: { ...sheet.characterInfo, [f.key]: e.target.value } });
+                          onSave?.();
+                        }}
+                        className="input-login"
+                      >
+                        <option value=""></option>
+                        {(f.options || []).map((o) => (
+                          <option key={o} value={o}>{o}</option>
+                        ))}
+                        {characterInfo[f.key] && !(f.options || []).includes(characterInfo[f.key]) && (
+                          <option value={characterInfo[f.key]}>{characterInfo[f.key]} (fora da lista)</option>
+                        )}
+                      </select>
+                    ) : (
+                      <input
+                        id={`info-${f.key}`}
+                        type="text"
+                        value={characterInfo[f.key] || ""}
+                        onChange={(e) => onUpdateSheet({ ...sheet, characterInfo: { ...sheet.characterInfo, [f.key]: e.target.value } })}
+                        onBlur={onSave}
+                        className="input-login"
+                        placeholder={f.placeholder}
+                      />
+                    )}
                   </div>
                 ))}
               </div>

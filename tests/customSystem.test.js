@@ -242,3 +242,13 @@ test("sistema antigo continua válido e sem avisos novos", () => {
   const old = { ...template("d20"), resources: [{ key: "hp", label: "PV", max: "8", lock: true }] };
   assert.deepEqual(validateSystem(old), []);
 });
+
+test("subir de nível grava o que subiu, e fechar limpa", () => {
+  const s1 = raced.buildUpdatedSheet({ id: "a", level: 1, stats: { cor: 1 }, characterInfo: { race: "Yotun" } });
+  const s2 = raced.withBonusNotices(s1, { ...s1, level: 2 });
+  assert.deepEqual(s2.pendingNotices, ["Subiu: COR +5 → +10 (Raça: Yotun)"]);
+  assert.deepEqual(raced.withBonusNotices(s2, { ...s2 }).pendingNotices, s2.pendingNotices);
+  assert.deepEqual(raced.dismissNotices(s2).pendingNotices, []);
+  const removed = { ...s1, characterInfo: { race: "Opção que saiu da lista" } };
+  assert.equal(raced.getEffectiveStats(removed).cor, 1);
+});
