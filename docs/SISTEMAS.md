@@ -61,7 +61,7 @@ Sistemas antigos com dado de vida (`levelUp.die`) continuam iguais: um dado por 
 **Travas.** Uma barra (menos a vida) pode travar ao zerar: enquanto travada, não pode ser gasta. Ao ligar "Trava ao zerar", escolha:
 
 - **Ao zerar, vai para:** uma conta, que aceita `MAX` (o máximo da barra). Em branco, fica em 0;
-- **Destrava:** ao chegar a um valor (conta com `MAX`, como `MAX / 2`, o jeito antigo), depois de algumas rodadas, depois de alguns turnos do personagem, ao chegar a um nível, ou só pelo mestre. Rodadas e turnos só contam no controle de rodadas da sessão; fora dele, a barra espera outro destrave. O mestre sempre pode destravar à mão;
+- **Destrava:** ao chegar a um valor (conta com `MAX`, como `MAX / 2`, o jeito antigo), depois de algumas rodadas, depois de alguns turnos do personagem, ao chegar a um nível, ou só pelo mestre. A quantidade de rodadas, turnos ou o nível é calculada no momento em que a barra trava: `NIVEL + 1` (o padrão) quer dizer o nível seguinte ao da trava. Rodadas e turnos só contam no controle de rodadas da sessão; fora dele, a barra espera outro destrave. O mestre sempre pode destravar à mão;
 - **Regenera travada:** se a recuperação por turno continua enquanto trava;
 - **Descanso longo destrava:** ligado por padrão.
 

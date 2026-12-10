@@ -311,6 +311,20 @@ test("trava por nível, manual com descanso desligado, e sem regenerar", () => {
   assert.equal(locks.applyTurnRegen(zeroed).bars.d, 0);
 });
 
+const nextLevel = await load({
+  ...template("simples"), id: "sis-proximo", name: "Próximo", levelUp: { points: 0 },
+  resources: [...template("simples").resources, lockBar("g", "G", { unlock: { type: "nivel", amount: "NIVEL + 1" } })],
+});
+
+test("trava por nível com NIVEL + 1: o alvo é fixado ao travar e destrava no nível seguinte", () => {
+  const base = nextLevel.buildUpdatedSheet({ id: "a", level: 1, stats: {} });
+  const locked = nextLevel.syncOverheatFlags({ ...base, bars: { ...base.bars, g: 0 } });
+  assert.equal(locked.lockInfo.g.level, 2);
+  assert.equal(nextLevel.canSpendResource(locked, "g"), false);
+  assert.equal(nextLevel.canSpendResource(nextLevel.syncOverheatFlags(locked), "g"), false);
+  assert.equal(nextLevel.canSpendResource(nextLevel.applyLevelUpHp(locked, 1, 2, { rolls: [] }).sheet, "g"), true);
+});
+
 test("destravou ainda em 0: não trava de novo até a barra subir e zerar outra vez", () => {
   const at = (n, s) => ({ ...s, bars: { ...s.bars, e: n } });
   let s = locks.syncOverheatFlags(at(0, lockBase));

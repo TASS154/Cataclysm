@@ -487,7 +487,10 @@ export function applyLevelUpHp(sheet, fromLevel, toLevel, { fisDelta = 0, rolls:
   let unlocked = s;
   for (const r of OVERHEAT_RESOURCES) {
     const cfg = lockConfig(r);
-    if (cfg.unlock.type === "nivel" && normalizeOverheat(unlocked)[r.overheat] && (Number(s.level) || 1) >= unlockAmount(r, s)) unlocked = setLocked(unlocked, r, false);
+    if (cfg.unlock.type !== "nivel" || !normalizeOverheat(unlocked)[r.overheat]) continue;
+    // O nível de destrave é calculado ao travar (lockInfo); sem ele (dados antigos), a conta é feita agora.
+    const target = s.lockInfo?.[r.key]?.level ?? floor(unlockAmount(r, s));
+    if ((Number(s.level) || 1) >= target) unlocked = setLocked(unlocked, r, false);
   }
   return { sheet: clearReleased(unlocked), rolls, gain, fromLevel, toLevel, fisDelta: fisGain, diceCount: rolls.length, snapshot };
 }
