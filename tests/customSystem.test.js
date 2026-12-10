@@ -281,6 +281,7 @@ const locks = await load({
     lockBar("c", "C", { restUnlocks: false, unlock: { type: "manual", amount: "1" } }),
     lockBar("d", "D", { regenWhileLocked: false }),
     { ...lockBar("e", "E", { unlock: { type: "rodadas", amount: "1" } }), regen: "" },
+    lockBar("f", "F", { unlock: { type: "rodadas", amount: "1" } }),
   ],
 });
 const lockBase = locks.buildUpdatedSheet({ id: "a", level: 1, stats: {} });
@@ -314,6 +315,16 @@ test("destravou ainda em 0: não trava de novo até a barra subir e zerar outra 
   assert.equal(locks.canSpendResource(s, "e"), true);
   s = locks.syncOverheatFlags(at(3, s));
   assert.equal(locks.canSpendResource(locks.syncOverheatFlags(at(0, s)), "e"), false);
+});
+
+test("a regeneração tira a marca de destravada: zerar de novo trava", () => {
+  const at = (n, s) => ({ ...s, bars: { ...s.bars, f: n } });
+  let s = locks.tickLocks(locks.syncOverheatFlags(at(0, lockBase)), "round").sheet;
+  assert.equal(locks.canSpendResource(s, "f"), true);
+  assert.equal(s.bars.f, 0);
+  s = locks.applyTurnRegen(s);
+  assert.equal(s.bars.f, 2);
+  assert.equal(locks.canSpendResource(locks.syncOverheatFlags(at(0, s)), "f"), false);
 });
 
 test("vida por nível por conta não deixa dados soltos no registro", () => {

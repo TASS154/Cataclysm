@@ -129,7 +129,7 @@ export function applyShortRestBars(sheet) {
     const cur = Number(s.bars[r.key]) || 0;
     s.bars[r.key] = Math.min(maxes[r.key], cur + floor(cur / 2));
   }
-  return s;
+  return clearReleased(s);
 }
 
 const OVERHEAT_RESOURCES = RESOURCES.filter((r) => r.overheat);
@@ -170,13 +170,23 @@ export function clearOverheat(sheet) {
   return { ...sheet, overheat: Object.fromEntries(OVERHEAT_RESOURCES.map((r) => [r.overheat, false])) };
 }
 
+/** Tira a marca de "destravou em 0" das barras que já passaram de 0 (a próxima vez que zerarem, travam). */
+export function clearReleased(sheet) {
+  const info = sheet?.lockInfo;
+  const gone = Object.keys(info || {}).filter((k) => info[k]?.released && (Number(sheet.bars?.[k]) || 0) > 0);
+  if (!gone.length) return sheet;
+  const next = { ...info };
+  gone.forEach((k) => delete next[k]);
+  return { ...sheet, lockInfo: next };
+}
+
 /** Descanso longo: destrava só as barras que o descanso destrava. */
 export function clearOverheatOnRest(sheet) {
   let s = sheet;
   for (const r of OVERHEAT_RESOURCES) {
     if (lockConfig(r).restUnlocks) s = setLocked(s, r, false);
   }
-  return s;
+  return clearReleased(s);
 }
 
 export function normalizeOverheat(sheet) {
@@ -281,8 +291,7 @@ export function applyTurnRegen(sheet) {
     const gain = r.turnRegen ? r.turnRegen(s) : r.turnRegenPerLevel * level;
     s.bars[r.key] = Math.min(maxes[r.key], (Number(s.bars[r.key]) || 0) + gain);
   }
-  s = clearOverheatIfRecovered(s);
-  return s;
+  return clearReleased(clearOverheatIfRecovered(s));
 }
 
 /** Texto do pacote para o número que caiu no dado de teste (crítico, falha…), ou null. */
@@ -445,7 +454,7 @@ export function applyLevelUpHp(sheet, fromLevel, toLevel, { fisDelta = 0, rolls:
     const cfg = lockConfig(r);
     if (cfg.unlock.type === "nivel" && normalizeOverheat(unlocked)[r.overheat] && (Number(s.level) || 1) >= unlockAmount(r, s)) unlocked = setLocked(unlocked, r, false);
   }
-  return { sheet: unlocked, rolls, gain, fromLevel, toLevel, fisDelta: fisGain, diceCount: rolls.length, snapshot };
+  return { sheet: clearReleased(unlocked), rolls, gain, fromLevel, toLevel, fisDelta: fisGain, diceCount: rolls.length, snapshot };
 }
 
 export function needsInitialStatBeforeLevelUp(sheet) {
