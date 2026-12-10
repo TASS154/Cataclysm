@@ -107,9 +107,12 @@ export function resourceDefaultMax(res, sheet, level = Number(sheet?.level) || 1
   return 0;
 }
 
+/** Bônus das regras no máximo de uma barra (0 em pacote de código e em máximo fixo). */
+export const resourceBonus = (res, sheet) => (res.fixedMax != null ? 0 : bonusSum(sheet, "barraMax", res.key));
+
 export function resourceMax(res, sheet) {
   if (res.fixedMax != null) return res.fixedMax;
-  return (Number(sheet?.bars?.[res.maxKey]) || resourceDefaultMax(res, sheet)) + bonusSum(sheet, "barraMax", res.key);
+  return (Number(sheet?.bars?.[res.maxKey]) || resourceDefaultMax(res, sheet)) + resourceBonus(res, sheet);
 }
 
 /** { [chave do recurso]: máximo } */

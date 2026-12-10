@@ -144,6 +144,15 @@ test("bônus de escolha entram nos atributos, testes, perícias e máximos", () 
   assert.equal(raced.getEffectiveStats(other).cor, 1);
 });
 
+test("editar o máximo da barra não soma o bônus duas vezes", () => {
+  const s = raced.buildUpdatedSheet({ id: "a", level: 2, stats: { cor: 1 }, characterInfo: { race: "Yotun" } });
+  const hp = raced.getResource("hp");
+  assert.equal(raced.resourceBonus(hp, s), 4);
+  const typed = 50;
+  const edited = { ...s, bars: { ...s.bars, [hp.maxKey]: typed - raced.resourceBonus(hp, s) } };
+  assert.equal(raced.resourceMax(hp, edited), typed);
+});
+
 test("iniciativa do mestre soma bônus de regra, mas não os modos", () => {
   const s = raced.buildUpdatedSheet({ id: "a", level: 2, stats: { cor: 1, agi: 0 }, characterInfo: { race: "Yotun" }, modes: [{ active: true, modifiers: { agi: 7 } }] });
   const stats = raced.getRuleRollStats(s);

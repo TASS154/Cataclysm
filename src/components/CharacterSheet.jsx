@@ -22,6 +22,7 @@ import {
   resourceName,
   rollModifier,
   resourceMax,
+  resourceBonus,
   resourceDefaultMax,
   normalizeOverheat,
   normalizeEffect,
@@ -752,7 +753,7 @@ export default function CharacterSheet({
                             if (maxReadonly) return;
                             const s = JSON.parse(JSON.stringify(sheet));
                             if (!s.bars) s.bars = {};
-                            s.bars[res.maxKey] = e.target.value === "" ? resourceDefaultMax(res, s) : Number(e.target.value);
+                            s.bars[res.maxKey] = e.target.value === "" ? resourceDefaultMax(res, s) : Number(e.target.value) - resourceBonus(res, sheet);
                             onUpdateSheet(s);
                           }}
                           onBlur={maxReadonly ? undefined : onSave}
