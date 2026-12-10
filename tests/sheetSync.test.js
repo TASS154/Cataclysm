@@ -34,3 +34,13 @@ test("efeito novo do mestre entra na ficha", () => {
   const remote = { ...base, effects: [{ id: 1, name: "Veneno" }] };
   assert.equal(mergeSheet(base, base, remote).effects.length, 1);
 });
+
+test("travas se juntam por barra: o mestre destrava uma e o jogador mexe em outra", () => {
+  const locked = { ...base, overheat: { a: true, b: true }, lockInfo: { a: { roundsLeft: 2 }, b: { roundsLeft: 3 } } };
+  const remote = { ...locked, overheat: { a: false, b: true }, lockInfo: { b: { roundsLeft: 3 } } };
+  const local = { ...locked, lockInfo: { a: { roundsLeft: 2 }, b: { roundsLeft: 2 } } };
+  const merged = mergeSheet(locked, local, remote);
+  assert.deepEqual(merged.lockInfo, { b: { roundsLeft: 2 } });
+  assert.equal(merged.overheat.a, false);
+  assert.deepEqual(diffSheet(locked, local), { "lockInfo.b": { roundsLeft: 2 } });
+});

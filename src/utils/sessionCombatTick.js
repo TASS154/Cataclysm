@@ -1,11 +1,4 @@
-import {
-  REGEN_RESOURCES,
-  applyTurnRegen,
-  tickEffects,
-  tickLocks,
-  normalizeEffect,
-  resourceName,
-} from "./rampageRules";
+import { tickEffects, tickSheet, normalizeEffect } from "./rampageRules";
 import { advanceTurn, getCurrentParticipant, normalizeRoundTracker } from "./roundTracker";
 import { fetchCharacterSheet, writeCharacterSheet } from "../services/characterPatchService";
 import { isNpcToken } from "../services/combatActions";
@@ -55,24 +48,6 @@ async function tickNpc(session, tokens, target, mode) {
   return log.length ? { who: target.label, logs: log, kind: mode } : null;
 }
 
-async function applyTickModes(sheet, modes, withRegen) {
-  let s = sheet;
-  const logs = [];
-  if (withRegen && REGEN_RESOURCES.length) {
-    s = applyTurnRegen(s);
-    logs.push(`Regen ${REGEN_RESOURCES.map(resourceName).join("/")}`);
-  }
-  for (const mode of modes) {
-    const result = tickEffects(s, mode);
-    s = result.sheet;
-    logs.push(...result.log);
-    const locks = tickLocks(s, mode);
-    s = locks.sheet;
-    logs.push(...locks.log);
-  }
-  return { sheet: s, logs };
-}
-
 /**
  * Processa avanço de turno: turnEnd do anterior, turnStart (+regen) do novo,
  * e ticks `round` quando a rodada muda.
@@ -94,7 +69,7 @@ export async function processTurnAdvance({ session, tokens: liveTokens, directio
   if (leaveTarget?.ownerUsername && leaveTarget.characterId && direction > 0) {
     const sheet = await fetchCharacterSheet(leaveTarget.ownerUsername, leaveTarget.characterId);
     if (sheet) {
-      const { sheet: next, logs } = await applyTickModes(sheet, ["turnEnd"], false);
+      const { sheet: next, logs } = tickSheet(sheet, ["turnEnd"], false);
       await writeCharacterSheet(leaveTarget.ownerUsername, leaveTarget.characterId, next);
       if (logs.length) combatLogs.push({ who: leaveTarget.label, logs, kind: "turnEnd" });
     }
@@ -118,7 +93,7 @@ export async function processTurnAdvance({ session, tokens: liveTokens, directio
       seen.add(key);
       let sheet = await fetchCharacterSheet(target.ownerUsername, target.characterId);
       if (!sheet) return;
-      const { sheet: next, logs } = await applyTickModes(sheet, ["round"], false);
+      const { sheet: next, logs } = tickSheet(sheet, ["round"], false);
       sheet = next;
       if (canUseKakaRays(target.ownerUsername, sheet)) {
         const decayed = decayRaysOnRound(sheet);
@@ -151,7 +126,7 @@ export async function processTurnAdvance({ session, tokens: liveTokens, directio
   if (enterTarget?.ownerUsername && enterTarget.characterId && direction > 0) {
     const sheet = await fetchCharacterSheet(enterTarget.ownerUsername, enterTarget.characterId);
     if (sheet) {
-      const { sheet: next, logs } = await applyTickModes(sheet, ["turnStart"], true);
+      const { sheet: next, logs } = tickSheet(sheet, ["turnStart"], true);
       await writeCharacterSheet(enterTarget.ownerUsername, enterTarget.characterId, next);
       if (logs.length) combatLogs.push({ who: enterTarget.label, logs, kind: "turnStart" });
     }

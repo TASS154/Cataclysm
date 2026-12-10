@@ -44,7 +44,7 @@ O mestre abre **Menu › Sistemas de regras** e cria um sistema a partir de um m
 
 **Fórmulas salvas.** Na aba Básico, dê uma sigla a uma conta (`BONUS_RACA = NIVEL * 5`) e use a sigla em qualquer outra. Segue as regras das siglas de atributo (sem espaço, sem repetir, sem colidir com `NIVEL`, funções ou dados). Pode usar atributos, `NIVEL` e outras fórmulas salvas, mas não em ciclo (A usa B e B usa A): o editor recusa. Não rola dados.
 
-**Atributos nas contas.** `FOR` numa conta vale a base da ficha mais os bônus por escolha que miram FOR. Para tirar um bônus, escreva `FOR - BONUS_RACA`. Há uma exceção, para não entrar em ciclo: **as contas dos bônus enxergam os atributos sem bônus** (e as fórmulas salvas que elas usam também). Por isso, `FOR - BONUS_RACA` tira o bônus exato quando a conta dele não lê atributos, como `NIVEL * 5`. Os modos ativos (os botões da ficha) continuam fora dos máximos das barras, como antes.
+**Atributos nas contas.** `FOR` numa conta vale a base da ficha mais os bônus por escolha que miram FOR. Para tirar um bônus, escreva `FOR - BONUS_RACA`. Há uma exceção, para não entrar em ciclo: **as contas dos bônus enxergam os atributos sem bônus** (e as fórmulas salvas que elas usam também). Por isso, `FOR - BONUS_RACA` tira o bônus exato quando a conta dele não lê atributos, como `NIVEL * 5`. Os modos ativos (os botões da ficha) continuam fora dos máximos das barras e das contas da trava, como antes, mas entram nas contas dos bônus.
 
 **Bônus por escolha.** Na aba Jogo: "se o campo Raça for Yotun, ganha estes bônus". Escolha o campo (um dos dados do personagem), o valor e os bônus. Maiúsculas, acentos e espaços nas pontas não contam na comparação. Cada bônus é uma conta e vai em:
 
@@ -60,8 +60,8 @@ Sistemas antigos com dado de vida (`levelUp.die`) continuam iguais: um dado por 
 
 **Travas.** Uma barra (menos a vida) pode travar ao zerar: enquanto travada, não pode ser gasta. Ao ligar "Trava ao zerar", escolha:
 
-- **Ao zerar, vai para:** uma conta, que aceita `MAX` (o máximo da barra). Em branco, fica em 0;
-- **Destrava:** ao chegar a um valor (conta com `MAX`, como `MAX / 2`, o jeito antigo), depois de algumas rodadas, depois de alguns turnos do personagem, ao chegar a um nível, ou só pelo mestre. A quantidade de rodadas, turnos ou o nível é calculada no momento em que a barra trava: `NIVEL + 1` (o padrão) quer dizer o nível seguinte ao da trava. Rodadas e turnos só contam no controle de rodadas da sessão; fora dele, a barra espera outro destrave. O mestre sempre pode destravar à mão;
+- **Ao zerar, vai para:** uma conta, que aceita `MAX` (o máximo da barra). Em branco, fica em 0. Esta conta e a do destrave têm o seu arredondamento (↓ por padrão);
+- **Destrava:** ao chegar a um valor (conta com `MAX`, como `MAX / 2`, o jeito antigo), depois de algumas rodadas, depois de alguns turnos do personagem, ao chegar a um nível, ou só pelo mestre. A quantidade de rodadas, turnos ou o nível é calculada no momento em que a barra trava: `NIVEL + 1` (o padrão) quer dizer o nível seguinte ao da trava. Se a conta der um nível que o personagem já tem, a barra destrava no nível seguinte. Rodadas e turnos só contam no controle de rodadas da sessão; fora dele, a barra espera outro destrave. O mestre sempre pode destravar à mão, na ficha ou em Ferramentas → Combate, na sessão;
 - **Regenera travada:** se a recuperação por turno continua enquanto trava;
 - **Descanso longo destrava:** ligado por padrão.
 

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createServer } from "vite";
 import { compileFormula } from "../src/systems/formula.js";
 import { TEMPLATES, buildPack, fillSystem, finishSystem, newKey, systemWarnings, validateSystem } from "../src/systems/custom.js";
+import { diffSheet } from "../src/utils/sheetSync.js";
 
 const calc = (text, values = {}) => compileFormula(text, Object.keys(values)).run(values);
 const template = (id) => ({ ...TEMPLATES.find((t) => t.id === id).data, id: "sis-teste", name: "Teste" });
@@ -288,6 +289,8 @@ const locks = await load({
     lockBar("d", "D", { regenWhileLocked: false }),
     { ...lockBar("e", "E", { unlock: { type: "rodadas", amount: "1" } }), regen: "" },
     lockBar("f", "F", { unlock: { type: "rodadas", amount: "1" } }),
+    lockBar("t", "T", { unlock: { type: "turnos", amount: "2" } }),
+    lockBar("r", "R", { onZero: "MAX / 3", round: { onZero: "cima", amount: "baixo" } }),
   ],
 });
 const lockBase = locks.buildUpdatedSheet({ id: "a", level: 1, stats: {} });
@@ -313,7 +316,11 @@ test("trava por nível, manual com descanso desligado, e sem regenerar", () => {
 
 const nextLevel = await load({
   ...template("simples"), id: "sis-proximo", name: "Próximo", levelUp: { points: 0 },
-  resources: [...template("simples").resources, lockBar("g", "G", { unlock: { type: "nivel", amount: "NIVEL + 1" } })],
+  resources: [
+    ...template("simples").resources,
+    lockBar("g", "G", { unlock: { type: "nivel", amount: "NIVEL + 1" } }),
+    lockBar("h", "H", { unlock: { type: "nivel", amount: "NIVEL" } }),
+  ],
 });
 
 test("trava por nível com NIVEL + 1: o alvo é fixado ao travar e destrava no nível seguinte", () => {
@@ -381,6 +388,107 @@ test("rollSheetRoll rola a conta da rolagem", () => {
   assert.equal(out.total, 6);
   assert.equal(out.dice.length, 2);
   assert.equal(drain.rollSheetRoll(drainBase, "nada").total, 0);
+});
+
+test("efeito que zera a barra na rodada: a trava não perde rodada no mesmo momento", () => {
+  const effect = { id: 1, name: "Dreno", drainType: "f", drainAmount: 10, tickMode: "round", rounds: 1 };
+  let s = locks.tickSheet({ ...lockBase, effects: [effect] }, ["round"], false).sheet;
+  assert.equal(s.bars.f, 0);
+  assert.equal(locks.canSpendResource(s, "f"), false);
+  assert.equal(locks.lockStatus(s, locks.getResource("f")), "travada · 1 rodada");
+  const next = locks.tickSheet(s, ["round"], false);
+  assert.equal(locks.canSpendResource(next.sheet, "f"), true);
+  assert.deepEqual(next.logs, ["F destravou."]);
+});
+
+test("trava por turnos: conta só no início do turno do personagem", () => {
+  const t = locks.getResource("t");
+  let s = locks.syncOverheatFlags({ ...lockBase, bars: { ...lockBase.bars, t: 0 } });
+  assert.equal(locks.lockStatus(s, t), "travada · 2 turnos");
+  s = locks.tickLocks(s, "round").sheet;
+  s = locks.tickLocks(s, "turnEnd").sheet;
+  assert.equal(locks.lockStatus(s, t), "travada · 2 turnos");
+  s = locks.tickLocks(s, "turnStart").sheet;
+  assert.equal(locks.lockStatus(s, t), "travada · 1 turno");
+  s = locks.tickLocks(s, "turnStart").sheet;
+  assert.equal(locks.lockStatus(s, t), "");
+});
+
+test("o mestre destrava pela lista de barras travadas, e a gravação leva só a trava", () => {
+  const s = locks.syncOverheatFlags({ ...lockBase, bars: { ...lockBase.bars, c: 0, e: 0 } });
+  assert.deepEqual(locks.lockedBars(s).map((x) => [x.res.key, x.status]), [["c", "travada · até o mestre destravar"], ["e", "travada · 1 rodada"]]);
+  const unlocked = locks.unlockBar(s, "c");
+  assert.deepEqual(locks.lockedBars(unlocked).map((x) => x.res.key), ["e"]);
+  const patch = diffSheet(s, unlocked);
+  assert.deepEqual(patch, { "overheat.c": false, "lockInfo.c": { released: true } });
+});
+
+test("arredondamento das contas da trava: o escolhido, e para baixo nos dados antigos", () => {
+  const s = locks.syncOverheatFlags({ ...lockBase, bars: { ...lockBase.bars, r: 0, a: 0 } });
+  assert.equal(s.bars.r, 4);
+  assert.equal(s.bars.a, 5);
+  const old = fillSystem({ name: "X", resources: [{ key: "hp", label: "Vida", max: "10" }, { key: "m", label: "M", max: "10", lock: { on: true } }] });
+  assert.deepEqual(old.resources[1].lock.round, { onZero: "baixo", amount: "baixo" });
+});
+
+test("trava por nível com alvo que o personagem já tem destrava no próximo nível", () => {
+  const base = nextLevel.buildUpdatedSheet({ id: "a", level: 3, stats: {} });
+  const locked = nextLevel.syncOverheatFlags({ ...base, bars: { ...base.bars, h: 0 } });
+  assert.equal(locked.lockInfo.h.level, 4);
+  assert.equal(nextLevel.canSpendResource(nextLevel.applyLevelUpHp(locked, 3, 4, { rolls: [] }).sheet, "h"), true);
+});
+
+const bonusLock = await load({
+  ...template("simples"), id: "sis-bonus-trava", name: "Bônus e trava", levelUp: { points: 0 },
+  infoFields: [{ key: "race", label: "Raça" }],
+  choiceRules: [{ key: "y", field: "race", value: "yotun", bonuses: [{ target: "atributo", key: "cor", formula: "2" }, { target: "teste", key: "cor", formula: "10" }] }],
+  resources: [...template("simples").resources, lockBar("m", "M", { onZero: "COR", unlock: { type: "rodadas", amount: "COR" } })].map((r) => (r.key === "m" ? { ...r, max: "20" } : r)),
+});
+
+test("contas da trava usam os atributos do máximo: base + bônus de atributo, sem modos nem teste", () => {
+  const s = bonusLock.buildUpdatedSheet({ id: "a", level: 1, stats: { cor: 1 }, characterInfo: { race: "Yotun" }, modes: [{ active: true, modifiers: { cor: 5 } }] });
+  const locked = bonusLock.syncOverheatFlags({ ...s, bars: { ...s.bars, m: 0 } });
+  assert.equal(locked.bars.m, 3);
+  assert.equal(locked.lockInfo.m.roundsLeft, 3);
+});
+
+test("bônus nos máximos e calculados enxergam os modos, como no resto da ficha; sistema antigo não muda", () => {
+  const pack = buildPack({
+    ...template("simples"),
+    infoFields: [{ key: "race", label: "Raça" }],
+    choiceRules: [{ key: "y", field: "race", value: "yotun", bonuses: [{ target: "atributo", key: "agi", formula: "COR" }, { target: "calculado", key: "defesa", formula: "COR" }] }],
+    resources: [{ key: "hp", label: "Vida", max: "AGI" }],
+  });
+  const sheet = { level: 1, stats: { cor: 2, agi: 0, men: 0 }, characterInfo: { race: "Yotun" }, modes: [{ active: true, modifiers: { cor: 3 } }] };
+  assert.equal(pack.sheet.resources[0].defaultMax(sheet), 5);
+  assert.equal(pack.sheet.derived[0].compute(sheet, () => 0), 15);
+  const old = buildPack(oldD20());
+  const plain = { level: 2, stats: { con: 14, des: 12 } };
+  const moded = { ...plain, modes: [{ active: true, modifiers: { con: 4, des: 4 } }] };
+  assert.equal(old.sheet.resources[0].defaultMax(moded), old.sheet.resources[0].defaultMax(plain));
+  assert.equal(old.sheet.derived[0].compute(moded, (k) => plain.stats[k] ?? 10), old.sheet.derived[0].compute(plain, (k) => plain.stats[k] ?? 10));
+});
+
+test("validação nomeia a regra pela posição quando a escolha foi apagada", () => {
+  const errs = validateSystem({ name: "X", levelUp: { points: 0 },
+    choiceRules: [{ field: "", value: "x", bonuses: [{ target: "atributo", key: "", formula: "1" }] }],
+    rolls: [{ label: "", formula: "1d6", targets: [{ bar: "", op: "somar" }] }] }).map((e) => e.text);
+  assert.ok(errs.includes("Bônus por escolha 1: escolha o campo."));
+  assert.ok(errs.includes("Bônus por escolha 1: escolha o atributo."));
+  assert.ok(errs.includes("Rolagem 1: escolha a barra."));
+  assert.ok(errs.every((t) => !t.includes('""')));
+});
+
+test("importar limita as listas dentro dos itens", () => {
+  const data = fillSystem({
+    name: "X",
+    choiceRules: [{ key: "r", field: "race", value: "x", bonuses: Array.from({ length: 30 }, () => ({ target: "atributo", key: "a", formula: "1" })) }],
+    rolls: [{ key: "r", label: "R", formula: "1d6", targets: Array.from({ length: 15 }, () => ({ bar: "hp", op: "somar" })) }],
+    infoFields: [{ key: "race", label: "Raça", type: "lista", options: Array.from({ length: 150 }, (_, i) => `O${i}`) }],
+  });
+  assert.equal(data.choiceRules[0].bonuses.length, 20);
+  assert.equal(data.rolls[0].targets.length, 10);
+  assert.equal(data.infoFields[0].options.length, 100);
 });
 
 test("sistema antigo com dado de vida segue como hoje", async () => {

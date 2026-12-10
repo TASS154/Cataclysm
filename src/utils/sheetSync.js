@@ -6,7 +6,8 @@
  *
  * `base` é sempre a última versão que os dois lados tinham em comum.
  */
-const NESTED = ["bars", "stats", "overheat", "characterInfo", "coins", "skills"];
+// `lockInfo`: dados das travas por barra (o mestre destrava uma enquanto o jogador mexe em outra).
+const NESTED = ["bars", "stats", "overheat", "characterInfo", "coins", "skills", "lockInfo"];
 // `stats` é gravado inteiro: fichas antigas têm outras chaves e não podem ficar misturadas.
 const PATCH_NESTED = NESTED.filter((k) => k !== "stats");
 
@@ -72,6 +73,10 @@ export function mergeSheet(base, local, remote) {
       const sub = { ...local[key] };
       Object.keys(remote[key]).forEach((k) => {
         sub[k] = mergeField(b[k], local[key][k], remote[key][k]);
+      });
+      // O outro lado tirou a chave e aqui ela não mudou: sai também (ex.: trava destravada pelo mestre).
+      Object.keys(b).forEach((k) => {
+        if (!(k in remote[key]) && sameValue(local[key][k], b[k])) delete sub[k];
       });
       out[key] = sub;
     } else if (key === "inventory" && [base, local, remote].every((s) => Array.isArray(s[key]))) {

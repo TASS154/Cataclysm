@@ -1,6 +1,6 @@
 /** Núcleo mecânico — fórmulas e migração de ficha. Os dados vêm de system.sheet (pacote ativo). */
 import { system } from "../systems";
-import { attributeResolver, rollDie } from "./dice";
+import { MAX_DICE, attributeResolver, rollDie } from "./dice";
 
 const SHEET = system.sheet;
 
@@ -142,16 +142,22 @@ export function lockConfig(res) {
   return res?.overheat ? CODE_LOCK : null;
 }
 
-/** Número de uma conta de trava (MAX = máximo da barra). Pacote de código, sem motor de contas, usa metade do máximo. */
-function lockNumber(res, text, sheet) {
+/**
+ * Número de uma conta de trava (MAX = máximo da barra), com os mesmos atributos do máximo (base + bônus de atributo)
+ * e o arredondamento escolhido no editor. Pacote de código, sem motor de contas, usa metade do máximo.
+ */
+function lockNumber(res, text, sheet, round) {
   const max = resourceMax(res, sheet);
   const engine = SHEET.engine;
   if (!engine) return floor(max / 2);
-  return Number(engine.evaluate(text, sheet, rollStatsOf(sheet), { extra: { max } })) || 0;
+  return Number(engine.evaluate(text, sheet, valueStatsOf(sheet), { round, extra: { max } })) || 0;
 }
 
 /** Quanto a barra precisa para destravar (tipo valor) ou quantas rodadas, turnos ou qual nível. */
-const unlockAmount = (res, sheet) => lockNumber(res, lockConfig(res).unlock.amount, sheet);
+const unlockAmount = (res, sheet) => {
+  const cfg = lockConfig(res);
+  return lockNumber(res, cfg.unlock.amount, sheet, cfg.round?.amount);
+};
 
 function setLocked(sheet, res, locked) {
   const next = { ...sheet, overheat: { ...normalizeOverheat(sheet), [res.overheat]: locked } };
@@ -211,11 +217,13 @@ export function syncOverheatFlags(sheet) {
     const { type } = cfg.unlock;
     const amount = type === "valor" || type === "manual" ? 0 : floor(unlockAmount(r, s));
     s = setLocked(s, r, true);
-    if (cfg.onZero.trim()) s.bars[r.key] = Math.min(resourceMax(r, s), Math.max(0, lockNumber(r, cfg.onZero, s)));
+    if (cfg.onZero.trim()) s.bars[r.key] = Math.min(resourceMax(r, s), Math.max(0, lockNumber(r, cfg.onZero, s, cfg.round?.onZero)));
     if (type === "valor") continue;
+    // Um nível que o personagem já tem não chegaria nunca: destrava no próximo nível, no máximo.
+    const level = type === "nivel" ? Math.max(amount, (Number(s.level) || 1) + 1) : null;
     s.lockInfo = {
       ...s.lockInfo,
-      [r.key]: { at: Date.now(), roundsLeft: type === "rodadas" ? amount : null, turnsLeft: type === "turnos" ? amount : null, level: type === "nivel" ? amount : null },
+      [r.key]: { at: Date.now(), roundsLeft: type === "rodadas" ? amount : null, turnsLeft: type === "turnos" ? amount : null, level },
     };
   }
   return s;
@@ -255,6 +263,11 @@ export function tickLocks(sheet, mode) {
 export function unlockBar(sheet, key) {
   const r = getResource(key);
   return r?.overheat ? setLocked(sheet, r, false) : sheet;
+}
+
+/** Barras travadas de uma ficha, com o que falta para destravar: `[{ res, status }]`. */
+export function lockedBars(sheet) {
+  return OVERHEAT_RESOURCES.map((res) => ({ res, status: lockStatus(sheet, res) })).filter((x) => x.status);
 }
 
 /** O que falta para a barra destravar, em texto curto; "" se não está travada. */
@@ -328,6 +341,16 @@ export function rollLevelUpDice(fromLevel, toLevel, fisDelta = 0) {
   return { rolls, gain, diceCount: steps + fisGain, steps, fisDelta: fisGain };
 }
 
+/** Atributos para contas de valor (máximos, travas): base + bônus de atributo, sem modos (igual ao máximo da barra). */
+function valueStatsOf(sheet) {
+  const base = sheet?.stats || {};
+  const stats = Object.fromEntries(Object.keys({ ...EMPTY_STATS, ...base }).map((k) => [k, Number(base[k] ?? EMPTY_STATS[k]) || 0]));
+  sheetBonuses(sheet).forEach((b) => {
+    if (b.target === "atributo" && b.key in stats) stats[b.key] += b.value;
+  });
+  return stats;
+}
+
 /** Atributos para rolar numa ficha: base + modos + bônus de atributo e de teste (igual a getRollStats, sem importar o modelo). */
 function rollStatsOf(sheet) {
   const base = sheet?.stats || {};
@@ -343,6 +366,9 @@ function rollStatsOf(sheet) {
   });
   return stats;
 }
+
+/** Aviso quando uma conta pede mais dados do que o teto e a rolagem para nele. */
+export const DICE_CAP_TEXT = `Limite de ${MAX_DICE} dados.`;
 
 /** Rolagens da ficha (pacote personalizado); pacote de código não tem. */
 export const SHEET_ROLLS = SHEET.rolls || [];
@@ -385,7 +411,8 @@ export const levelGainResources = () => RESOURCES.filter((r) => r.levelGain && r
 /**
  * Vida por nível escrita como conta: rola a conta de cada barra com `levelGain`, uma vez por nível ganho,
  * com a ficha já com os pontos distribuídos e NIVEL = nível final.
- * @returns {Array<{ key: string, label: string, rolls: Array<{ level: number, total: number, dice: Array<{sides:number,value:number}> }>, gain: number }>}
+ * @returns {Array<{ key: string, label: string, rolls: Array<{ level: number, total: number, dice: Array<{sides:number,value:number}>, capped?: true }>, gain: number }>}
+ * `capped`: a conta pedia mais de 100 dados e parou em 100.
  */
 export function rollLevelUpGains(sheetAfterPoints, fromLevel, toLevel, roller) {
   const engine = SHEET.engine;
@@ -396,8 +423,8 @@ export function rollLevelUpGains(sheetAfterPoints, fromLevel, toLevel, roller) {
   return levelGainResources().map((r) => {
     const rolls = [];
     for (let i = 0; i < steps; i++) {
-      const { total, dice } = engine.roll(r.levelGain, final, stats, { round: r.levelGainRound, roller });
-      rolls.push({ level: (Number(fromLevel) || 0) + i + 1, total, dice });
+      const { total, dice, capped } = engine.roll(r.levelGain, final, stats, { round: r.levelGainRound, roller });
+      rolls.push({ level: (Number(fromLevel) || 0) + i + 1, total, dice, ...(capped ? { capped } : {}) });
     }
     return { key: r.key, label: r.label, rolls, gain: rolls.reduce((n, x) => n + x.total, 0) };
   });
@@ -607,4 +634,28 @@ export function tickEffects(sheet, tickMode) {
   s.effects = next;
   s = syncOverheatFlags(s);
   return { sheet: s, log };
+}
+
+/**
+ * Um momento do controle de rodadas numa ficha: regeneração (se pedida), depois, para cada momento,
+ * a contagem das travas e os efeitos. As travas contam antes dos efeitos, para que uma barra
+ * zerada por um efeito agora não perca já uma rodada.
+ * @returns {{ sheet, logs: string[] }}
+ */
+export function tickSheet(sheet, modes, withRegen) {
+  let s = sheet;
+  const logs = [];
+  if (withRegen && REGEN_RESOURCES.length) {
+    s = applyTurnRegen(s);
+    logs.push(`Regen ${REGEN_RESOURCES.map(resourceName).join("/")}`);
+  }
+  for (const mode of modes) {
+    const locks = tickLocks(s, mode);
+    s = locks.sheet;
+    logs.push(...locks.log);
+    const result = tickEffects(s, mode);
+    s = result.sheet;
+    logs.push(...result.log);
+  }
+  return { sheet: s, logs };
 }
