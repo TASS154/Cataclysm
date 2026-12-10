@@ -59,12 +59,15 @@ export function useCharacters(username) {
     setSheetState(sheetRef.current);
   }, []);
 
-  /** Toda mudança na ficha aberta passa por aqui: o que subiu de bônus vira aviso (sem motor de regras, nada muda). */
+  /**
+   * Toda mudança na ficha aberta passa por aqui: o que subiu de bônus vira aviso (sem motor de regras, nada muda).
+   * `quiet`: sem avisos, para um texto ainda sendo digitado (quem digita confere os avisos ao sair do campo).
+   */
   const setSheet = useCallback(
-    (next) =>
+    (next, { quiet = false } = {}) =>
       replaceSheet((prev) => {
         const value = typeof next === "function" ? next(prev) : next;
-        return prev?.id && prev.id === value?.id ? withBonusNotices(prev, value) : value;
+        return !quiet && prev?.id && prev.id === value?.id ? withBonusNotices(prev, value) : value;
       }),
     [replaceSheet]
   );

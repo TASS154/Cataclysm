@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { notifyError } from "../ui/feedback";
+import { notifyError, toast } from "../ui/feedback";
 import Tabs from "./Tabs";
 import AbilityCard from "./AbilityCard";
 import Inventory from "./Inventory";
@@ -32,6 +32,7 @@ import {
   clearReleased,
   SHEET_ROLLS,
   rollSheetRoll,
+  DICE_CAP_TEXT,
   applyRollToBars,
 } from "../utils/rampageRules";
 import { isMestreAccount } from "../utils/mestreAccount";
@@ -44,7 +45,7 @@ import {
 } from "../utils/userPersonalizations";
 import { system } from "../systems";
 import AutoTextarea from "../ui/AutoTextarea";
-import { dismissNotices, getFocus, getSheetBonuses } from "../utils/sheetModel";
+import { dismissNotices, getFocus, getSheetBonuses, withBonusNotices } from "../utils/sheetModel";
 import BonusNotices from "./BonusNotices";
 import "./CharacterSheet.css";
 
@@ -123,6 +124,8 @@ export default function CharacterSheet({
   const [editingDocumentId, setEditingDocumentId] = useState(null);
   const [barStep, setBarStep] = useState("1");
   const lastDeltaBarRef = useRef("hp");
+  /** Ficha de quando o jogador entrou num campo de texto: os avisos "Subiu" só saem ao sair dele, com o texto final. */
+  const infoBeforeRef = useRef(null);
   const [statusSearchQuery, setStatusSearchQuery] = useState("");
   const [documentListSearch, setDocumentListSearch] = useState("");
   const [showImagesModal, setShowImagesModal] = useState(false);
@@ -438,10 +441,11 @@ export default function CharacterSheet({
   };
 
   /** Rola uma rolagem da ficha, mostra no feed/dados e grava o efeito nas barras. */
-  const useSheetRoll = (rollKey) => {
+  const rollFromSheetButton = (rollKey) => {
     const def = SHEET_ROLLS.find((r) => r.key === rollKey);
     if (!def) return;
-    const { total, dice } = rollSheetRoll(sheet, rollKey);
+    const { total, dice, capped } = rollSheetRoll(sheet, rollKey);
+    if (capped) toast(DICE_CAP_TEXT, "info");
     const out = applyRollToBars(sheet, rollKey, total);
     if (out.error) {
       notifyError(out.error);
@@ -638,8 +642,16 @@ export default function CharacterSheet({
                         id={`info-${f.key}`}
                         type="text"
                         value={characterInfo[f.key] || ""}
-                        onChange={(e) => onUpdateSheet({ ...sheet, characterInfo: { ...sheet.characterInfo, [f.key]: e.target.value } })}
-                        onBlur={onSave}
+                        onFocus={() => {
+                          infoBeforeRef.current = sheet;
+                        }}
+                        onChange={(e) => onUpdateSheet({ ...sheet, characterInfo: { ...sheet.characterInfo, [f.key]: e.target.value } }, { quiet: true })}
+                        onBlur={() => {
+                          const before = infoBeforeRef.current;
+                          infoBeforeRef.current = null;
+                          if (before) onUpdateSheet((cur) => withBonusNotices(before, cur));
+                          onSave();
+                        }}
                         className="input-login"
                         placeholder={f.placeholder}
                       />
@@ -780,7 +792,7 @@ export default function CharacterSheet({
                       type="button"
                       className="btn-outline small"
                       title={`${r.formula}: ${r.targets.map((x) => `${x.op === "subtrair" ? "−" : "+"}${getResource(x.bar)?.label || x.bar}`).join(", ")}`}
-                      onClick={() => useSheetRoll(r.key)}
+                      onClick={() => rollFromSheetButton(r.key)}
                     >
                       {r.label}
                     </button>
@@ -980,7 +992,7 @@ export default function CharacterSheet({
                 const derived = system.sheet.derived;
                 const overheatNote = hot.length > 0 && (
                   <div style={{ fontSize: "12px", color: "#f87171", marginTop: "8px" }}>
-                    Overheat ativo: {hot.join(", ")}
+                    {system.custom ? "Travada" : "Overheat ativo"}: {hot.join(", ")}
                   </div>
                 );
                 return (

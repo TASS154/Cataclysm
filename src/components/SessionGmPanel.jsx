@@ -26,7 +26,7 @@ import {
   moveTurnOrderEntry,
 } from "../utils/roundTracker";
 import { processTurnAdvance, resolveParticipantCharacter } from "../utils/sessionCombatTick";
-import { resourceMax, RESOURCES } from "../utils/rampageRules";
+import { lockedBars, resourceMax, RESOURCES, unlockBar } from "../utils/rampageRules";
 import { rollFormula } from "../utils/dice";
 import { applyInitiative } from "../utils/roundTracker";
 import { statResolver } from "../utils/rampageRules";
@@ -227,6 +227,18 @@ export default function SessionGmPanel({
     }
     await saveTracker({ ...applyInitiative({ ...tracker, turnOrder: order }, scores), initiativeAt: Date.now() });
     toast("Ordem de iniciativa definida.", "success");
+  };
+
+  /** Destrava uma barra da ficha de um jogador, lendo a ficha mais nova antes de gravar. */
+  const unlockSheetBar = async (owner, characterId, res) => {
+    try {
+      const sheet = await fetchCharacterSheet(owner, characterId);
+      if (!sheet) return notifyError("Não foi possível carregar a ficha.");
+      await writeCharacterSheet(owner, characterId, unlockBar(sheet, res.key));
+      toast(`${res.label} destravada.`, "success");
+    } catch (err) {
+      notifyError("Não foi possível destravar: " + err.message);
+    }
   };
 
   const addGmEffect = async (owner, characterId) => {
@@ -449,6 +461,16 @@ export default function SessionGmPanel({
                   <div className="muted small">
 {RESOURCES.map((r) => `${r.label} ${sh.bars?.[r.key] ?? 0}/${resourceMax(r, sh)}`).join(" · ")}
                   </div>
+                  {lockedBars(sh).map(({ res, status }) => (
+                    <div key={res.key} className="muted small" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                      <span>
+                        {res.label}: {status}
+                      </span>
+                      <button type="button" className="btn-outline small" onClick={() => unlockSheetBar(sh._owner, sh.id, res)}>
+                        Destravar
+                      </button>
+                    </div>
+                  ))}
                   <div className="muted small">
                     Efeitos: {(sh.effects || []).map((e) => `${e.name}(${e.tickMode || "?"},${e.rounds || "∞"})`).join(", ") || "—"}
                   </div>

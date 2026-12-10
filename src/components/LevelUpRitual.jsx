@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { notifyError } from "../ui/feedback";
+import { notifyError, toast } from "../ui/feedback";
 import {
   CORE_STATS,
   STAT_LABELS,
@@ -8,6 +8,7 @@ import {
   resourceName,
   rollLevelUpDice,
   rollLevelUpGains,
+  DICE_CAP_TEXT,
   levelGainResources,
 } from "../utils/rampageRules";
 import "./LevelUpRitual.css";
@@ -146,6 +147,7 @@ export default function LevelUpRitual({
         stats[k] = (Number(stats[k]) || 0) + (Number(v) || 0);
       });
       const gains = rollLevelUpGains({ ...sheet, stats }, fromLevel, toLevel);
+      if (gains.some((g) => g.rolls.some((r) => r.capped))) toast(DICE_CAP_TEXT, "info");
       const dice = gains.flatMap((g) =>
         g.rolls.flatMap((r) =>
           r.dice.map((d) => ({ kind: "level", value: d.value, sides: d.sides, label: gains.length > 1 ? `${g.label} · Nível ${r.level}` : `Nível ${r.level}` }))

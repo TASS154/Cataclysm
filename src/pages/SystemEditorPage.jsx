@@ -9,6 +9,7 @@ import {
   HP_DICE,
   ITEMS,
   LIMITS,
+  SUBLIST_LIMITS,
   buildPack,
   fillSystem,
   finishSystem,
@@ -553,6 +554,8 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
                               scope={scope}
                               value={r.lock.onZero}
                               onChange={(onZero) => setLock({ onZero })}
+                              round={r.lock.round.onZero}
+                              onRound={(onZero) => setLock({ round: { ...r.lock.round, onZero } })}
                             />
                             <Field label="Destrava">
                               <select
@@ -578,6 +581,8 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
                                 scope={scope}
                                 value={r.lock.unlock.amount}
                                 onChange={(amount) => setLock({ unlock: { ...r.lock.unlock, amount } })}
+                                round={r.lock.round.amount}
+                                onRound={(amount) => setLock({ round: { ...r.lock.round, amount } })}
                               />
                             )}
                             <Check label="Regenera travada" checked={r.lock.regenWhileLocked} onChange={(regenWhileLocked) => setLock({ regenWhileLocked })} />
@@ -633,7 +638,7 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
                         <ItemList
                           name="alvo"
                           items={roll.targets}
-                          max={10}
+                          max={SUBLIST_LIMITS["rolls.targets"]}
                           blank={ROLL_TARGET}
                           onChange={(targets) => patch({ targets })}
                           addLabel="+ Barra"
@@ -873,7 +878,7 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
                           <ItemList
                             name="bônus"
                             items={rule.bonuses}
-                            max={20}
+                            max={SUBLIST_LIMITS["choiceRules.bonuses"]}
                             blank={ITEMS.choiceRules.bonuses[0]}
                             onChange={(bonuses) => patch({ bonuses })}
                             addLabel="+ Bônus"
