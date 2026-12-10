@@ -108,10 +108,10 @@ export function createEngine(data) {
   }
 
   /** Rolagem com dados: `{ total, dice, capped }`. Conta inválida vale 0, sem dados. */
-  function roll(text, sheet, stats, { round, extra } = {}) {
+  function roll(text, sheet, stats, { round, extra, roller } = {}) {
     const { all, extraNames } = withExtra(sheet, stats, extra);
     const compiled = scope.compile(text, { round, dice: true, extraNames });
-    return compiled.roll ? compiled.roll(all) : { total: 0, dice: [], capped: false };
+    return compiled.roll ? compiled.roll(all, roller) :{ total: 0, dice: [], capped: false };
   }
 
   return { values, bonuses, sumBonuses, bonusNotices, evaluate, roll };

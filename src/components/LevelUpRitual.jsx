@@ -7,6 +7,8 @@ import {
   getResource,
   resourceName,
   rollLevelUpDice,
+  rollLevelUpGains,
+  levelGainResources,
 } from "../utils/rampageRules";
 import "./LevelUpRitual.css";
 
@@ -21,6 +23,7 @@ export default function LevelUpRitual({
   fromLevel,
   toLevel,
   baseStats,
+  sheet,
   initialStat,
   requireInitialInInfo = false,
   onInitialStatChange,
@@ -41,6 +44,8 @@ export default function LevelUpRitual({
   const [displayRolls, setDisplayRolls] = useState([]);
   const [finalRolls, setFinalRolls] = useState(null);
   const [finalGain, setFinalGain] = useState(0);
+  const [finalGains, setFinalGains] = useState(null); // vida por nível escrita como conta
+  const gainBars = levelGainResources();
 
   const spentFree = useMemo(
     () => CORE_STATS.reduce((sum, k) => sum + (Number(alloc[k]) || 0), 0),
@@ -71,7 +76,7 @@ export default function LevelUpRitual({
         setDisplayRolls((prev) =>
           prev.map((p, idx) =>
             idx === i && p.spinning
-              ? { ...p, value: 1 + Math.floor(Math.random() * LEVEL_UP.die) }
+              ? { ...p, value: 1 + Math.floor(Math.random() * (roll.sides || LEVEL_UP.die)) }
               : p
           )
         );
@@ -135,6 +140,26 @@ export default function LevelUpRitual({
     if (onInitialStatChange && chosenInitial !== initialStat) {
       onInitialStatChange(chosenInitial);
     }
+    if (gainBars.length) {
+      const stats = { ...(sheet?.stats || baseStats || {}) };
+      Object.entries(totalDelta).forEach(([k, v]) => {
+        stats[k] = (Number(stats[k]) || 0) + (Number(v) || 0);
+      });
+      const gains = rollLevelUpGains({ ...sheet, stats }, fromLevel, toLevel);
+      const dice = gains.flatMap((g) =>
+        g.rolls.flatMap((r) =>
+          r.dice.map((d) => ({ kind: "level", value: d.value, sides: d.sides, label: gains.length > 1 ? `${g.label} · Nível ${r.level}` : `Nível ${r.level}` }))
+        )
+      );
+      setFinalGains(gains);
+      if (!dice.length) {
+        onConfirm({ deltas: totalDelta, fisDelta, chosenInitial, rolls: [], gain: 0, gains });
+        return;
+      }
+      setFinalRolls(dice);
+      setPhase("rolling");
+      return;
+    }
     const rolled = rollLevelUpDice(fromLevel, toLevel, fisDelta);
     if (!rolled.rolls.length) {
       onConfirm({ deltas: totalDelta, fisDelta, chosenInitial, rolls: [], gain: 0 });
@@ -150,8 +175,9 @@ export default function LevelUpRitual({
       deltas: totalDelta,
       fisDelta,
       chosenInitial,
-      rolls: finalRolls,
-      gain: finalGain,
+      rolls: finalGains ? [] : finalRolls,
+      gain: finalGains ? 0 : finalGain,
+      ...(finalGains ? { gains: finalGains } : {}),
     });
   };
 
@@ -160,7 +186,7 @@ export default function LevelUpRitual({
       <div className="levelup-panel">
         <h2 id="levelup-title">
           {phase === "alloc" && "Level up!"}
-          {phase === "rolling" && `Rolando ${HP_NAME}…`}
+          {phase === "rolling" && (gainBars.length ? "Rolando…" : `Rolando ${HP_NAME}…`)}
           {phase === "done" && "Resultado"}
         </h2>
         <p className="levelup-subtitle">
@@ -253,7 +279,13 @@ export default function LevelUpRitual({
               })}
             </div>}
 
-            {LEVEL_UP.die > 0 && <div className="levelup-preview">
+            {gainBars.map((r) => (
+              <div key={r.key} className="levelup-preview">
+                {r.label}: rolará <strong>{r.levelGain}</strong> × {levelsGained} {levelsGained === 1 ? "nível" : "níveis"}
+              </div>
+            ))}
+
+            {LEVEL_UP.die > 0 && !gainBars.length && <div className="levelup-preview">
               {HP_NAME}: rolará <strong>{dicePreview}d{LEVEL_UP.die}</strong>
               <span className="muted">
                 {" "}
@@ -277,7 +309,7 @@ export default function LevelUpRitual({
                   (requireInitialInInfo && !CORE_STATS.includes(initialStat) && !autoKey)
                 }
               >
-                {LEVEL_UP.die ? `Rolar ${HP_NAME} e confirmar` : "Confirmar"}
+                {gainBars.length ? "Rolar e confirmar" : LEVEL_UP.die ? `Rolar ${HP_NAME} e confirmar` : "Confirmar"}
               </button>
             </div>
           </>
@@ -295,16 +327,21 @@ export default function LevelUpRitual({
                 >
                   <span className="levelup-die-value">{r.value}</span>
                   <span className="levelup-die-label">
-                    {r.kind === "fis" ? STAT_LABELS[LEVEL_UP.hpAttribute] : "LVL"}
+                    {r.label || (r.kind === "fis" ? STAT_LABELS[LEVEL_UP.hpAttribute] : "LVL")}
                   </span>
                 </div>
               ))}
             </div>
-            {phase === "done" && (
+            {phase === "done" && !finalGains && (
               <div className="levelup-preview">
                 Total de {HP_NAME}: <strong>+{finalGain}</strong>
               </div>
             )}
+            {phase === "done" && finalGains && finalGains.map((g) => (
+              <div key={g.key} className="levelup-preview">
+                Total de {g.label}: <strong>+{g.gain}</strong>
+              </div>
+            ))}
             <div className="levelup-actions">
               {phase === "done" ? (
                 <button type="button" className="btn-primary" onClick={finishConfirm}>

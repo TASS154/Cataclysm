@@ -220,6 +220,46 @@ export function rollLevelUpDice(fromLevel, toLevel, fisDelta = 0) {
   return { rolls, gain, diceCount: steps + fisGain, steps, fisDelta: fisGain };
 }
 
+/** Atributos para rolar numa ficha: base + modos + bônus de atributo e de teste (igual a getRollStats, sem importar o modelo). */
+function rollStatsOf(sheet) {
+  const base = sheet?.stats || {};
+  const mods = {};
+  (sheet?.modes || []).filter((m) => m.active).forEach((m) => {
+    Object.entries(m.modifiers || {}).forEach(([k, v]) => {
+      mods[k] = (mods[k] || 0) + Number(v);
+    });
+  });
+  const stats = Object.fromEntries(Object.keys({ ...EMPTY_STATS, ...base }).map((k) => [k, (Number(base[k]) || 0) + (Number(mods[k]) || 0)]));
+  sheetBonuses(sheet).forEach((b) => {
+    if ((b.target === "atributo" || b.target === "teste") && b.key in stats) stats[b.key] += b.value;
+  });
+  return stats;
+}
+
+/** Barras com vida por nível escrita como conta, na ordem do sistema. */
+export const levelGainResources = () => RESOURCES.filter((r) => r.levelGain && r.fixedMax == null);
+
+/**
+ * Vida por nível escrita como conta: rola a conta de cada barra com `levelGain`, uma vez por nível ganho,
+ * com a ficha já com os pontos distribuídos e NIVEL = nível final.
+ * @returns {Array<{ key: string, label: string, rolls: Array<{ level: number, total: number, dice: Array<{sides:number,value:number}> }>, gain: number }>}
+ */
+export function rollLevelUpGains(sheetAfterPoints, fromLevel, toLevel, roller) {
+  const engine = SHEET.engine;
+  if (!engine) return [];
+  const steps = Math.max(0, (Number(toLevel) || 0) - (Number(fromLevel) || 0));
+  const final = { ...sheetAfterPoints, level: Number(toLevel) || Number(sheetAfterPoints?.level) || 1 };
+  const stats = rollStatsOf(final);
+  return levelGainResources().map((r) => {
+    const rolls = [];
+    for (let i = 0; i < steps; i++) {
+      const { total, dice } = engine.roll(r.levelGain, final, stats, { round: r.levelGainRound, roller });
+      rolls.push({ level: (Number(fromLevel) || 0) + i + 1, total, dice });
+    }
+    return { key: r.key, label: r.label, rolls, gain: rolls.reduce((n, x) => n + x.total, 0) };
+  });
+}
+
 /**
  * Level-up PV: (níveis ganhos + Δ do atributo de vida) dados de vida → maxHp e hp.
  * Não usa o total do atributo nem bônus de modos — só o que foi ganho na base neste level-up.
@@ -229,9 +269,10 @@ export function rollLevelUpDice(fromLevel, toLevel, fisDelta = 0) {
  * @param {object} sheet
  * @param {number} fromLevel
  * @param {number} toLevel
- * @param {{ fisDelta?: number, rolls?: Array<{kind:string,value:number}>, gain?: number }} [opts]
+ * @param {{ fisDelta?: number, rolls?: Array<{kind:string,value:number}>, gain?: number, gains?: ReturnType<typeof rollLevelUpGains> }} [opts]
+ *   `gains`: vida por nível escrita como conta (barras com `levelGain`); soma no máximo-base em vez do dado de vida.
  */
-export function applyLevelUpHp(sheet, fromLevel, toLevel, { fisDelta = 0, rolls: preRolls, gain: preGain } = {}) {
+export function applyLevelUpHp(sheet, fromLevel, toLevel, { fisDelta = 0, rolls: preRolls, gain: preGain, gains } = {}) {
   const s = clone(sheet);
   if (!s.bars) s.bars = {};
   const stats = migrateStats(s.stats || {});
@@ -270,7 +311,7 @@ export function applyLevelUpHp(sheet, fromLevel, toLevel, { fisDelta = 0, rolls:
   }
 
   s.level = Number(toLevel) || s.level;
-  if (LEVEL_UP.die) {
+  if (LEVEL_UP.die && !Array.isArray(gains)) {
     const newMax = oldMax + gain;
     s.bars.maxHp = newMax;
     s.bars.hp = Math.min(newMax, oldHp + gain);
@@ -282,6 +323,21 @@ export function applyLevelUpHp(sheet, fromLevel, toLevel, { fisDelta = 0, rolls:
     s.bars.hp = Math.min(after, oldHp + Math.max(0, after - before));
   }
   for (const r of perLevelRes) s.bars[r.maxKey] = (Number(toLevel) || 1) * r.perLevel;
+  // Barras com conta por nível: o máximo-base (gravado ou o padrão) e o valor atual vão para o snapshot.
+  const gained = Array.isArray(gains) ? gains.filter((g) => RESOURCES.some((r) => r.key === g.key)) : [];
+  const baseMax = (r) => Number(sheet.bars?.[r.maxKey]) || resourceDefaultMax(r, sheet, Number(fromLevel) || 1);
+  for (const g of gained) {
+    const r = RESOURCES.find((x) => x.key === g.key);
+    snapshot[`${r.maxKey}Before`] = baseMax(r);
+    snapshot[`${r.key}Before`] = Number(sheet.bars?.[r.key]) || 0;
+  }
+  if (gained.length) snapshot.gains = gained.map(({ key, label, rolls, gain: g }) => ({ key, label, rolls, gain: g }));
+
+  for (const g of gained) {
+    const r = RESOURCES.find((x) => x.key === g.key);
+    s.bars[r.maxKey] = snapshot[`${r.maxKey}Before`] + (Number(g.gain) || 0);
+    s.bars[r.key] = Math.min(resourceMax(r, s), (Number(sheet.bars?.[r.key]) || 0) + (Number(g.gain) || 0));
+  }
   return { sheet: s, rolls, gain, fromLevel, toLevel, fisDelta: fisGain, diceCount: rolls.length, snapshot };
 }
 
@@ -330,6 +386,11 @@ export function undoLastLevelUp(sheet) {
   for (const r of RESOURCES.filter((x) => x.perLevel && x.fixedMax == null)) {
     const before = last[`${r.maxKey}Before`];
     s.bars[r.maxKey] = before != null ? Number(before) : (Number(s.level) || 1) * r.perLevel;
+  }
+
+  for (const r of RESOURCES.filter((x) => x.levelGain && x.fixedMax == null)) {
+    if (last[`${r.maxKey}Before`] != null) s.bars[r.maxKey] = Number(last[`${r.maxKey}Before`]) || 0;
+    if (last[`${r.key}Before`] != null) s.bars[r.key] = Number(last[`${r.key}Before`]) || 0;
   }
 
   s.levelUpHistory = history.slice(0, -1);

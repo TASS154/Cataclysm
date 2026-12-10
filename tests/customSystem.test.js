@@ -252,3 +252,26 @@ test("subir de nível grava o que subiu, e fechar limpa", () => {
   const removed = { ...s1, characterInfo: { race: "Opção que saiu da lista" } };
   assert.equal(raced.getEffectiveStats(removed).cor, 1);
 });
+
+const gained = await load({ ...template("simples"), id: "sis-vida", name: "Vida",
+  resources: [{ key: "hp", label: "Vida", color: "bar-red", max: "10", levelGain: "CORd6 + 2" }] });
+
+test("vida por nível rola a conta uma vez por nível com os valores finais", () => {
+  const s = gained.buildUpdatedSheet({ id: "a", level: 1, bars: { hp: 10 }, stats: { cor: 2 } });
+  const gains = gained.rollLevelUpGains({ ...s, stats: { ...s.stats, cor: 3 } }, 1, 3, () => 6);
+  assert.equal(gains[0].rolls.length, 2);
+  assert.equal(gains[0].gain, 2 * (3 * 6 + 2));
+  const { sheet, snapshot } = gained.applyLevelUpHp({ ...s, stats: { ...s.stats, cor: 3 } }, 1, 3, { gains });
+  assert.equal(sheet.bars.maxHp, 10 + 40);
+  assert.equal(sheet.bars.hp, 50);
+  const undone = gained.undoLastLevelUp({ ...sheet, levelUpHistory: [{ ...snapshot, deltas: { cor: 1 } }] }).sheet;
+  assert.equal(undone.bars.maxHp, 10);
+  assert.equal(undone.bars.hp, 10);
+});
+
+test("sistema antigo com dado de vida segue como hoje", async () => {
+  const old = await load({ ...template("d20"), id: "sis-velho", name: "Velho" });
+  const s = old.buildUpdatedSheet({ id: "a", level: 1, bars: { hp: 8, maxHp: 8 }, stats: {} });
+  const { sheet } = old.applyLevelUpHp(s, 1, 2, { rolls: [{ kind: "level", value: 5 }] });
+  assert.equal(sheet.bars.maxHp, 13);
+});

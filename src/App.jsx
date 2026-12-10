@@ -213,7 +213,7 @@ export default function App() {
     }, LEVEL_UP_PULSE_MS);
   };
 
-  const confirmLevelUp = ({ deltas, fisDelta, chosenInitial, rolls, gain: rolledGain }) => {
+  const confirmLevelUp = ({ deltas, fisDelta, chosenInitial, rolls, gain: rolledGain, gains }) => {
     if (!levelUpRitual) return;
     const s = JSON.parse(JSON.stringify(sheetRef.current));
     s.stats = s.stats || { ...EMPTY_STATS };
@@ -227,6 +227,7 @@ export default function App() {
       fisDelta,
       rolls,
       gain: rolledGain,
+      gains,
     });
     snapshot.deltas = { ...(deltas || {}) };
     leveled.levelUpHistory = [...(leveled.levelUpHistory || []), snapshot];
@@ -356,6 +357,7 @@ export default function App() {
           fromLevel={levelUpRitual.from}
           toLevel={levelUpRitual.to}
           baseStats={sheet.stats}
+          sheet={sheet}
           initialStat={sheet.characterInfo?.initialStat || ""}
           requireInitialInInfo={false}
           onInitialStatChange={(stat) =>
