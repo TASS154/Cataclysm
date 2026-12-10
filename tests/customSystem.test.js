@@ -280,6 +280,7 @@ const locks = await load({
     lockBar("b", "B", { unlock: { type: "nivel", amount: "3" } }),
     lockBar("c", "C", { restUnlocks: false, unlock: { type: "manual", amount: "1" } }),
     lockBar("d", "D", { regenWhileLocked: false }),
+    { ...lockBar("e", "E", { unlock: { type: "rodadas", amount: "1" } }), regen: "" },
   ],
 });
 const lockBase = locks.buildUpdatedSheet({ id: "a", level: 1, stats: {} });
@@ -301,6 +302,18 @@ test("trava por nível, manual com descanso desligado, e sem regenerar", () => {
   assert.equal(locks.canSpendResource(rested, "c"), false);
   assert.equal(locks.canSpendResource(locks.unlockBar(rested, "c"), "c"), true);
   assert.equal(locks.applyTurnRegen(zeroed).bars.d, 0);
+});
+
+test("destravou ainda em 0: não trava de novo até a barra subir e zerar outra vez", () => {
+  const at = (n, s) => ({ ...s, bars: { ...s.bars, e: n } });
+  let s = locks.syncOverheatFlags(at(0, lockBase));
+  assert.equal(locks.canSpendResource(s, "e"), false);
+  s = locks.tickLocks(s, "round").sheet;
+  assert.equal(locks.canSpendResource(s, "e"), true);
+  s = locks.syncOverheatFlags(s);
+  assert.equal(locks.canSpendResource(s, "e"), true);
+  s = locks.syncOverheatFlags(at(3, s));
+  assert.equal(locks.canSpendResource(locks.syncOverheatFlags(at(0, s)), "e"), false);
 });
 
 test("vida por nível por conta não deixa dados soltos no registro", () => {

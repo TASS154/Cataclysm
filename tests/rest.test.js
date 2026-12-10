@@ -43,3 +43,13 @@ test("gastar a Certeza devolve a Inspiração acumulada", () => {
   assert.deepEqual(getFocus(withFocus(sheet, { ...getFocus(sheet), certainty: 0 })), { certainty: 0, inspiration: 2 });
   assert.deepEqual(getFocus({ focusType: "inspiration", focusPoints: 2 }), { certainty: 0, inspiration: 2 });
 });
+
+test("Cataclysm: travar e destravar não grava lockInfo na ficha", async () => {
+  const { syncOverheatFlags, clearOverheatIfRecovered, canSpendResource } = await vite.ssrLoadModule("/src/utils/rampageRules.js");
+  const locked = syncOverheatFlags({ level: 1, bars: { inata: 0 }, overheat: {} });
+  assert.equal(canSpendResource(locked, "inata"), false);
+  assert.equal("lockInfo" in locked, false);
+  const freed = clearOverheatIfRecovered({ ...locked, bars: { inata: 100 } });
+  assert.equal(canSpendResource(freed, "inata"), true);
+  assert.equal("lockInfo" in freed, false);
+});

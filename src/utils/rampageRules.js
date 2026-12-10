@@ -154,9 +154,16 @@ function lockNumber(res, text, sheet) {
 const unlockAmount = (res, sheet) => lockNumber(res, lockConfig(res).unlock.amount, sheet);
 
 function setLocked(sheet, res, locked) {
+  const next = { ...sheet, overheat: { ...normalizeOverheat(sheet), [res.overheat]: locked } };
+  if (locked) return next;
+  // Sem dados guardados (pacote de código, tipo valor): a ficha não ganha campo novo.
   const info = { ...(sheet.lockInfo || {}) };
-  if (!locked) delete info[res.key];
-  return { ...sheet, overheat: { ...normalizeOverheat(sheet), [res.overheat]: locked }, lockInfo: info };
+  const had = res.key in info;
+  delete info[res.key];
+  // Destravou ainda em 0 (tempo, nível ou mestre): não trava de novo até a barra subir de 0.
+  const stuck = lockConfig(res).unlock.type !== "valor" && (Number(sheet.bars?.[res.key]) || 0) <= 0;
+  if (stuck) info[res.key] = { released: true };
+  return had || stuck ? { ...next, lockInfo: info } : next;
 }
 
 export function clearOverheat(sheet) {
@@ -181,12 +188,21 @@ export function normalizeOverheat(sheet) {
 export function syncOverheatFlags(sheet) {
   let s = { ...sheet, bars: { ...(sheet?.bars || {}) } };
   for (const r of OVERHEAT_RESOURCES) {
-    if ((Number(s.bars[r.key]) || 0) > 0 || normalizeOverheat(s)[r.overheat]) continue;
+    if ((Number(s.bars[r.key]) || 0) > 0) {
+      if (s.lockInfo?.[r.key]?.released) {
+        const info = { ...s.lockInfo };
+        delete info[r.key];
+        s.lockInfo = info;
+      }
+      continue;
+    }
+    if (normalizeOverheat(s)[r.overheat] || s.lockInfo?.[r.key]?.released) continue;
     const cfg = lockConfig(r);
     const { type } = cfg.unlock;
     const amount = type === "valor" || type === "manual" ? 0 : floor(unlockAmount(r, s));
     s = setLocked(s, r, true);
     if (cfg.onZero.trim()) s.bars[r.key] = Math.min(resourceMax(r, s), Math.max(0, lockNumber(r, cfg.onZero, s)));
+    if (type === "valor") continue;
     s.lockInfo = {
       ...s.lockInfo,
       [r.key]: { at: Date.now(), roundsLeft: type === "rodadas" ? amount : null, turnsLeft: type === "turnos" ? amount : null, level: type === "nivel" ? amount : null },
