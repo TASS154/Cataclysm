@@ -6,6 +6,7 @@ import {
   RESOURCES,
   applyShortRestBars,
   clearOverheat,
+  clearOverheatOnRest,
   clearOverheatIfRecovered,
   getBarMaxes,
   sheetBonuses,
@@ -24,6 +25,7 @@ export const emptySheet = {
   stats: { ...EMPTY_STATS },
   skills: {},
   overheat: clearOverheat({}).overheat,
+  lockInfo: {},
   characterInfo: {
     class: "",
     race: "",
@@ -148,6 +150,7 @@ export function buildUpdatedSheet(found) {
     },
     stats: migratedStats,
     overheat: normalizeOverheat(found),
+    lockInfo: found.lockInfo && typeof found.lockInfo === "object" ? found.lockInfo : {},
     characterInfo: found.characterInfo || emptySheet.characterInfo,
     coins: found.coins || emptySheet.coins,
     skills: found.skills || {},
@@ -232,7 +235,7 @@ export function applyLongRest(sheet) {
       s.bars[r.key] = maxes[r.key];
     });
     s.effects = [];
-    return clearOverheat(s);
+    return clearOverheatOnRest(s);
   }
 
   if (!FOCUS.inspiration) return s;

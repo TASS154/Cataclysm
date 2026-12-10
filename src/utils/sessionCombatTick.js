@@ -2,6 +2,7 @@ import {
   REGEN_RESOURCES,
   applyTurnRegen,
   tickEffects,
+  tickLocks,
   normalizeEffect,
   resourceName,
 } from "./rampageRules";
@@ -65,6 +66,9 @@ async function applyTickModes(sheet, modes, withRegen) {
     const result = tickEffects(s, mode);
     s = result.sheet;
     logs.push(...result.log);
+    const locks = tickLocks(s, mode);
+    s = locks.sheet;
+    logs.push(...locks.log);
   }
   return { sheet: s, logs };
 }

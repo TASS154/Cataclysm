@@ -269,6 +269,49 @@ test("vida por nível rola a conta uma vez por nível com os valores finais", ()
   assert.equal(undone.bars.hp, 10);
 });
 
+const withDie = await load({ ...template("simples"), id: "sis-dado", name: "Dado", levelUp: { points: 0, die: 8 },
+  resources: [{ key: "hp", label: "Vida", color: "bar-red", max: "10", levelGain: "1d6" }] });
+const lockBar = (key, label, lock) => ({ key, label, color: "bar-blue", max: "10", regen: "2", lock: { on: true, onZero: "", regenWhileLocked: true, restUnlocks: true, unlock: { type: "valor", amount: "MAX / 2" }, ...lock } });
+const locks = await load({
+  ...template("simples"), id: "sis-trava", name: "Trava", levelUp: { points: 0 },
+  resources: [
+    ...template("simples").resources,
+    lockBar("a", "A", { onZero: "MAX / 2", unlock: { type: "rodadas", amount: "3" } }),
+    lockBar("b", "B", { unlock: { type: "nivel", amount: "3" } }),
+    lockBar("c", "C", { restUnlocks: false, unlock: { type: "manual", amount: "1" } }),
+    lockBar("d", "D", { regenWhileLocked: false }),
+  ],
+});
+const lockBase = locks.buildUpdatedSheet({ id: "a", level: 1, stats: {} });
+
+test("trava por rodadas: vai para metade e fica 3 rodadas sem poder gastar", () => {
+  let s = locks.syncOverheatFlags({ ...lockBase, bars: { ...lockBase.bars, a: 0 } });
+  assert.equal(s.bars.a, 5);
+  assert.equal(locks.canSpendResource(s, "a"), false);
+  for (let i = 0; i < 2; i++) s = locks.tickLocks(s, "round").sheet;
+  assert.equal(locks.canSpendResource(s, "a"), false);
+  assert.deepEqual(locks.tickLocks(s, "round").log, ["A destravou."]);
+});
+
+test("trava por nível, manual com descanso desligado, e sem regenerar", () => {
+  const zeroed = locks.syncOverheatFlags({ ...lockBase, bars: { ...lockBase.bars, b: 0, c: 0, d: 0 } });
+  assert.equal(locks.canSpendResource(locks.applyLevelUpHp(zeroed, 1, 2, { rolls: [] }).sheet, "b"), false);
+  assert.equal(locks.canSpendResource(locks.applyLevelUpHp(zeroed, 1, 3, { rolls: [] }).sheet, "b"), true);
+  const rested = locks.applyLongRest(zeroed);
+  assert.equal(locks.canSpendResource(rested, "c"), false);
+  assert.equal(locks.canSpendResource(locks.unlockBar(rested, "c"), "c"), true);
+  assert.equal(locks.applyTurnRegen(zeroed).bars.d, 0);
+});
+
+test("vida por nível por conta não deixa dados soltos no registro", () => {
+  const s = withDie.buildUpdatedSheet({ id: "a", level: 1, bars: { hp: 10 }, stats: {} });
+  const gains = withDie.rollLevelUpGains(s, 1, 2, () => 6);
+  const { snapshot, rolls } = withDie.applyLevelUpHp(s, 1, 2, { gains });
+  assert.deepEqual(rolls, []);
+  assert.deepEqual(snapshot.rolls, []);
+  assert.equal(snapshot.gain, 0);
+});
+
 test("sistema antigo com dado de vida segue como hoje", async () => {
   const old = await load({ ...template("d20"), id: "sis-velho", name: "Velho" });
   const s = old.buildUpdatedSheet({ id: "a", level: 1, bars: { hp: 8, maxHp: 8 }, stats: {} });

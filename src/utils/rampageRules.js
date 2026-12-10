@@ -134,8 +134,42 @@ export function applyShortRestBars(sheet) {
 
 const OVERHEAT_RESOURCES = RESOURCES.filter((r) => r.overheat);
 
+const CODE_LOCK = { on: true, onZero: "", regenWhileLocked: true, restUnlocks: true, unlock: { type: "valor", amount: "MAX / 2" } };
+
+/** Regras de trava de uma barra: as do sistema, ou as de sempre (metade do máximo) em pacote de código. null se não trava. */
+export function lockConfig(res) {
+  if (res?.lock?.on) return res.lock;
+  return res?.overheat ? CODE_LOCK : null;
+}
+
+/** Número de uma conta de trava (MAX = máximo da barra). Pacote de código, sem motor de contas, usa metade do máximo. */
+function lockNumber(res, text, sheet) {
+  const max = resourceMax(res, sheet);
+  const engine = SHEET.engine;
+  if (!engine) return floor(max / 2);
+  return Number(engine.evaluate(text, sheet, rollStatsOf(sheet), { extra: { max } })) || 0;
+}
+
+/** Quanto a barra precisa para destravar (tipo valor) ou quantas rodadas, turnos ou qual nível. */
+const unlockAmount = (res, sheet) => lockNumber(res, lockConfig(res).unlock.amount, sheet);
+
+function setLocked(sheet, res, locked) {
+  const info = { ...(sheet.lockInfo || {}) };
+  if (!locked) delete info[res.key];
+  return { ...sheet, overheat: { ...normalizeOverheat(sheet), [res.overheat]: locked }, lockInfo: info };
+}
+
 export function clearOverheat(sheet) {
   return { ...sheet, overheat: Object.fromEntries(OVERHEAT_RESOURCES.map((r) => [r.overheat, false])) };
+}
+
+/** Descanso longo: destrava só as barras que o descanso destrava. */
+export function clearOverheatOnRest(sheet) {
+  let s = sheet;
+  for (const r of OVERHEAT_RESOURCES) {
+    if (lockConfig(r).restUnlocks) s = setLocked(s, r, false);
+  }
+  return s;
 }
 
 export function normalizeOverheat(sheet) {
@@ -143,24 +177,71 @@ export function normalizeOverheat(sheet) {
   return Object.fromEntries(OVERHEAT_RESOURCES.map((r) => [r.overheat, !!o[r.overheat]]));
 }
 
-/** Marca Overheat quando barra chega a 0. */
+/** Trava a barra que chegou a 0: aplica o valor de `onZero` e guarda o que falta para destravar. */
 export function syncOverheatFlags(sheet) {
-  const bars = sheet?.bars || {};
-  const o = normalizeOverheat(sheet);
+  let s = { ...sheet, bars: { ...(sheet?.bars || {}) } };
   for (const r of OVERHEAT_RESOURCES) {
-    if ((Number(bars[r.key]) || 0) <= 0) o[r.overheat] = true;
+    if ((Number(s.bars[r.key]) || 0) > 0 || normalizeOverheat(s)[r.overheat]) continue;
+    const cfg = lockConfig(r);
+    const { type } = cfg.unlock;
+    const amount = type === "valor" || type === "manual" ? 0 : floor(unlockAmount(r, s));
+    s = setLocked(s, r, true);
+    if (cfg.onZero.trim()) s.bars[r.key] = Math.min(resourceMax(r, s), Math.max(0, lockNumber(r, cfg.onZero, s)));
+    s.lockInfo = {
+      ...s.lockInfo,
+      [r.key]: { at: Date.now(), roundsLeft: type === "rodadas" ? amount : null, turnsLeft: type === "turnos" ? amount : null, level: type === "nivel" ? amount : null },
+    };
   }
-  return { ...sheet, overheat: o };
+  return s;
 }
 
-/** Limpa Overheat se recuperou ≥ metade do máx. */
+/** Destrava a barra que recuperou o valor pedido (só tipo valor). */
 export function clearOverheatIfRecovered(sheet) {
-  const bars = sheet?.bars || {};
-  const o = normalizeOverheat(sheet);
+  let s = sheet;
   for (const r of OVERHEAT_RESOURCES) {
-    if (o[r.overheat] && (Number(bars[r.key]) || 0) >= floor(resourceMax(r, sheet) / 2)) o[r.overheat] = false;
+    if (lockConfig(r).unlock.type !== "valor" || !normalizeOverheat(s)[r.overheat]) continue;
+    if ((Number(s.bars?.[r.key]) || 0) >= unlockAmount(r, s)) s = setLocked(s, r, false);
   }
-  return { ...sheet, overheat: o };
+  return { ...s, overheat: normalizeOverheat(s) };
+}
+
+/** Desconta rodadas ou turnos das travas por tempo; ao chegar a 0, destrava. */
+export function tickLocks(sheet, mode) {
+  const field = mode === "round" ? "roundsLeft" : mode === "turnStart" ? "turnsLeft" : null;
+  const log = [];
+  let s = sheet;
+  if (!field) return { sheet: s, log };
+  for (const r of OVERHEAT_RESOURCES) {
+    const info = s.lockInfo?.[r.key];
+    if (!normalizeOverheat(s)[r.overheat] || !info || info[field] == null) continue;
+    const left = Number(info[field]) - 1;
+    if (left > 0) {
+      s = { ...s, lockInfo: { ...s.lockInfo, [r.key]: { ...info, [field]: left } } };
+    } else {
+      s = setLocked(s, r, false);
+      log.push(`${r.label} destravou.`);
+    }
+  }
+  return { sheet: s, log };
+}
+
+/** Destrava uma barra à mão (o mestre). */
+export function unlockBar(sheet, key) {
+  const r = getResource(key);
+  return r?.overheat ? setLocked(sheet, r, false) : sheet;
+}
+
+/** O que falta para a barra destravar, em texto curto; "" se não está travada. */
+export function lockStatus(sheet, res) {
+  if (!res?.overheat || !normalizeOverheat(sheet)[res.overheat]) return "";
+  const { type } = lockConfig(res).unlock;
+  const info = sheet.lockInfo?.[res.key] || {};
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  if (type === "rodadas" && info.roundsLeft != null) return `travada · ${plural(info.roundsLeft, "rodada", "rodadas")}`;
+  if (type === "turnos" && info.turnsLeft != null) return `travada · ${plural(info.turnsLeft, "turno", "turnos")}`;
+  if (type === "nivel") return `travada · até o nível ${info.level ?? floor(unlockAmount(res, sheet))}`;
+  if (type === "manual") return "travada · até o mestre destravar";
+  return `travada · até ${floor(unlockAmount(res, sheet))}`;
 }
 
 /** resource: chave, apelido ou chave de overheat (ex.: "pe"|"inata"|"ether"|"vigor") */
@@ -178,7 +259,9 @@ export function applyTurnRegen(sheet) {
   if (!s.bars) s.bars = {};
   const level = Number(s.level) || 1;
   const maxes = getBarMaxes(s);
+  const locked = normalizeOverheat(s);
   for (const r of REGEN_RESOURCES) {
+    if (r.overheat && locked[r.overheat] && lockConfig(r).regenWhileLocked === false) continue;
     const gain = r.turnRegen ? r.turnRegen(s) : r.turnRegenPerLevel * level;
     s.bars[r.key] = Math.min(maxes[r.key], (Number(s.bars[r.key]) || 0) + gain);
   }
@@ -281,7 +364,10 @@ export function applyLevelUpHp(sheet, fromLevel, toLevel, { fisDelta = 0, rolls:
 
   let rolls;
   let gain;
-  if (Array.isArray(preRolls) && preRolls.length > 0) {
+  if (Array.isArray(gains)) {
+    rolls = [];
+    gain = 0;
+  } else if (Array.isArray(preRolls) && preRolls.length > 0) {
     rolls = preRolls.map((r) => ({ kind: r.kind || "level", value: Number(r.value) || 0 }));
     gain = preGain != null ? Number(preGain) || 0 : rolls.reduce((sum, r) => sum + (Number(r.value) || 0), 0);
   } else {
@@ -338,7 +424,12 @@ export function applyLevelUpHp(sheet, fromLevel, toLevel, { fisDelta = 0, rolls:
     s.bars[r.maxKey] = snapshot[`${r.maxKey}Before`] + (Number(g.gain) || 0);
     s.bars[r.key] = Math.min(resourceMax(r, s), (Number(sheet.bars?.[r.key]) || 0) + (Number(g.gain) || 0));
   }
-  return { sheet: s, rolls, gain, fromLevel, toLevel, fisDelta: fisGain, diceCount: rolls.length, snapshot };
+  let unlocked = s;
+  for (const r of OVERHEAT_RESOURCES) {
+    const cfg = lockConfig(r);
+    if (cfg.unlock.type === "nivel" && normalizeOverheat(unlocked)[r.overheat] && (Number(s.level) || 1) >= unlockAmount(r, s)) unlocked = setLocked(unlocked, r, false);
+  }
+  return { sheet: unlocked, rolls, gain, fromLevel, toLevel, fisDelta: fisGain, diceCount: rolls.length, snapshot };
 }
 
 export function needsInitialStatBeforeLevelUp(sheet) {

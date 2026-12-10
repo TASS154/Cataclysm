@@ -25,9 +25,12 @@ import {
   resourceBonus,
   resourceDefaultMax,
   normalizeOverheat,
+  lockStatus,
+  unlockBar,
   normalizeEffect,
   skillCheck,
 } from "../utils/rampageRules";
+import { isMestreAccount } from "../utils/mestreAccount";
 import {
   canUseKakaRays,
   getRayCount,
@@ -810,6 +813,23 @@ export default function CharacterSheet({
                         </div>
                       </div>
                     </div>
+                    {lockStatus(sheet, res) && (
+                      <div style={{ fontSize: "12px", color: "#f87171", display: "flex", alignItems: "center", gap: "8px", margin: "2px 0 4px" }}>
+                        {lockStatus(sheet, res)}
+                        {isMestreAccount(username) && (
+                          <button
+                            type="button"
+                            className="btn-outline small"
+                            onClick={() => {
+                              onUpdateSheet(unlockBar(sheet, res.key));
+                              setTimeout(() => onSave(), 0);
+                            }}
+                          >
+                            Destravar
+                          </button>
+                        )}
+                      </div>
+                    )}
                     <div className={`bar-fill ${res.color}`} style={{ width: `${Math.min((value / max) * 100, 100)}%` }}>
                       <div className="bar-fill-inner" />
                     </div>
