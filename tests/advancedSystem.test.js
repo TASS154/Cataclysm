@@ -72,7 +72,7 @@ test("o manual cita todos os campos e os exemplos dele são aceitos sem avisos",
   const missing = [...names].filter((name) => !manual.includes(`\`${name}\``) && !manual.includes(`"${name}"`));
   assert.deepEqual(missing, []);
 
-  const examples = [...manual.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => m[1]);
+  const examples = [...manual.matchAll(/```json\r?\n([\s\S]*?)```/g)].map((m) => m[1]);
   assert.ok(examples.length >= 1);
   for (const example of examples) {
     const report = jsonReport(example, {});
