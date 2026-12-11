@@ -147,7 +147,7 @@ Vira um botão na ficha. `bar` é a chave de uma barra; `op` é `"somar"` ou `"s
 
 ## `levelUp`
 
-`points`: pontos de atributo por nível. `auto`: +1 automático no atributo inicial. `die` e `hpAttribute`: formato antigo de vida por nível; deixe `0` e `""` e use `levelGain` na barra.
+`points`: pontos de atributo por nível. `auto`: pontos automáticos no atributo inicial a cada nível (0 desliga). `die` e `hpAttribute`: formato antigo de vida por nível; deixe `0` e `""` e use `levelGain` na barra.
 
 ## `focus` (pontos de sorte)
 

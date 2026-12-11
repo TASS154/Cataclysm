@@ -122,7 +122,7 @@ const BLANK = {
   fieldDiscount: "30",
   rounds: { initiative: "baixo", modifier: "baixo", fieldDiscount: "baixo" },
   terms: "",
-  levelUp: { points: 1, auto: false, die: 0, hpAttribute: "" },
+  levelUp: { points: 1, auto: 0, die: 0, hpAttribute: "" },
   focus: { inspiration: "", max: 3, certainty: "", certaintyValue: 19 },
   special: { name: "", multiple: 7, detail: "", recover: false },
   attributes: [],
@@ -655,7 +655,7 @@ export function buildPack(input) {
       },
       levelUp: {
         points: Math.max(0, Number(data.levelUp.points) || 0),
-        auto: data.levelUp.auto ? 1 : 0,
+        auto: Math.max(0, Number(data.levelUp.auto) || 0),
         die: Number(data.levelUp.die) || 0,
         hpAttribute: data.levelUp.hpAttribute || null,
       },

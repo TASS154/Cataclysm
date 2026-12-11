@@ -829,7 +829,12 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
                       </select>
                     </Field>
                   )}
-                  <Check label="+1 automático no atributo inicial" checked={draft.levelUp.auto} onChange={(auto) => setLevelUp({ auto })} />
+                  <Whole
+                    label="Pontos no atributo inicial"
+                    min={0}
+                    value={draft.levelUp.auto}
+                    onChange={(auto) => setLevelUp({ auto })}
+                  />
                 </div>
                 {draft.levelUp.die > 0 && (
                   <p className="muted sys-note">
