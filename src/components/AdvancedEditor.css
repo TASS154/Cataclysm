@@ -1,0 +1,30 @@
+.adv { display: grid; gap: 14px; min-width: 0; }
+.adv-modes { justify-self: start; }
+.adv-add { display: flex; flex-wrap: wrap; gap: 8px; }
+.adv-env { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.adv-canvas-scroll { overflow: auto; max-height: 70vh; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--panel); padding: 12px; }
+.adv-canvas { position: relative; }
+.adv-canvas svg { position: absolute; inset: 0; pointer-events: none; }
+.adv-canvas h3 { position: absolute; top: 0; margin: 0; font-size: 13px; color: var(--text-secondary); }
+.adv-edge { fill: none; stroke: var(--text-secondary); stroke-width: 1.5; opacity: 0.55; }
+.adv-bonus { stroke: var(--accent); opacity: 0.9; }
+.adv-soma { stroke: #34d399; opacity: 0.9; }
+.adv-tira { stroke: #f87171; opacity: 0.9; }
+.adv-edge.adv-faded { opacity: 0.08; }
+.adv-node { position: absolute; display: grid; align-content: center; gap: 2px; padding: 4px 10px; text-align: left; overflow: hidden; background: var(--raised); color: inherit; border: 1px solid var(--border-color); border-radius: var(--radius-md); cursor: pointer; }
+.adv-node strong, .adv-node small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.adv-node small { color: var(--text-secondary); font-size: 12px; }
+.adv-node.adv-selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.adv-node.adv-faded { opacity: 0.35; }
+.adv-panel { display: grid; gap: 10px; max-height: 70vh; overflow: auto; min-width: 0; }
+.adv-panel .sys-field { flex-basis: auto; }
+.adv-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.adv-panel-head h2 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
+.adv-links { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text-secondary); }
+textarea.adv-json { height: 52vh; min-height: 260px; max-height: none; width: 100%; resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 13px; white-space: pre; }
+.adv-manual { max-height: 50vh; overflow: auto; white-space: pre-wrap; font-size: 13px; }
+
+@media (max-width: 860px) {
+  .adv-env { grid-template-columns: minmax(0, 1fr); }
+  .adv-panel { max-height: none; }
+}

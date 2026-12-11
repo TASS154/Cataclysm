@@ -31,6 +31,8 @@ O mestre abre **Menu › Sistemas de regras** e cria um sistema a partir de um m
 
 **Arquivos.** "Baixar" gera um JSON com `_meta.type: "system"`. Ao importar, `fillSystem` descarta o que não é do formato e o sistema entra como um novo, de quem importou.
 
+**Modo avançado.** O botão "Avançado" do editor abre o ambiente em blocos (quem afeta quem) e o modo JSON, que confere o texto antes de aplicar. O formato está em [MANUAL-SISTEMAS.md](MANUAL-SISTEMAS.md), o mesmo texto que o app mostra e copia.
+
 **Contas.** Quase todo número do editor é uma conta. Aceitam `+ - * /`, parênteses, `NIVEL`, as siglas dos atributos e as fórmulas salvas, sem diferenciar maiúsculas ou acentos. Funções: `mod(FOR)` (quanto o atributo soma na rolagem), `min(A; B)`, `max(A; B)`, `piso(A)` e `teto(A)`. O editor confere cada conta enquanto você digita e mostra o erro embaixo do campo. O texto é lido por `src/systems/formula.js` e nunca executado como código.
 
 **Arredondamento.** Ao lado de cada conta há três botões: ↓ para baixo (o padrão, como sempre foi), ↑ para cima e ≈ para o mais próximo. Vale só para aquele campo e é aplicado no resultado final da conta.

@@ -1,7 +1,22 @@
 /** Versão exibida no badge de novidades (login). Incremente a cada release. */
-export const APP_CHANGELOG_VERSION = "3.7.0";
+export const APP_CHANGELOG_VERSION = "3.8.0";
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: "3.8.0",
+    date: "2026-12-11",
+    title: "Modo avançado dos sistemas",
+    sections: [
+      {
+        heading: "Para o mestre",
+        items: [
+          "No editor de sistemas, o botão Avançado abre um ambiente com blocos ligados: clique num bloco para ver o que ele afeta e mudar os valores.",
+          "Modo JSON: edite o sistema como texto. Antes de aplicar, o app mostra os erros e o que não entraria como está escrito.",
+          "Manual do formato dentro do app, com um botão que copia o manual e o seu sistema para pedir ajuda a uma IA.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.7.0",
     date: "2026-12-10",

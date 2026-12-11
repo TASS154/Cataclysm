@@ -54,3 +54,4 @@
   .sys-preview { position: static; }
   .sys-field { flex-basis: 120px; }
 }
+.sys-page.sys-page-wide { max-width: 1480px; }

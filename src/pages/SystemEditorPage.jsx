@@ -20,6 +20,7 @@ import {
 } from "../systems/custom";
 import { compileFormula } from "../systems/formula";
 import FormulaInput from "../components/FormulaInput";
+import AdvancedEditor from "../components/AdvancedEditor";
 import AutoTextarea from "../ui/AutoTextarea";
 import { confirmDialog, notifyError, toast } from "../ui/feedback";
 import "./SystemEditorPage.css";
@@ -166,6 +167,7 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
   const [errors, setErrors] = useState([]);
   const [tab, setTab] = useState("basico");
   const [busy, setBusy] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
 
   useEffect(() => {
     setSaved(undefined);
@@ -283,12 +285,15 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
   const fieldOptions = (key) => draft.infoFields.find((x) => x.key === key && x.type === "lista")?.options.filter((o) => o.trim());
 
   return (
-    <main className="page sys-page view-enter">
+    <main className={`page sys-page view-enter${advanced ? " sys-page-wide" : ""}`}>
       <div className="page-head">
         <button type="button" className="btn-outline" onClick={back}>
           ← Voltar
         </button>
         <h1>{draft.name || "Sistema sem nome"}</h1>
+        <button type="button" className="btn-outline" aria-pressed={advanced} onClick={() => setAdvanced((v) => !v)}>
+          {advanced ? "Modo simples" : "Avançado"}
+        </button>
       </div>
       {errors.length > 0 && (
         <div className="card sys-errors" role="alert">
@@ -296,7 +301,7 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
           <ul>
             {errors.map((e, i) => (
               <li key={i}>
-                <button type="button" className="sys-error-link" onClick={() => setTab(e.tab)}>
+                <button type="button" className="sys-error-link" onClick={() => { setAdvanced(false); setTab(e.tab); }}>
                   {TABS.find((t) => t.id === e.tab).label}
                 </button>{" "}
                 {e.text}
@@ -311,7 +316,7 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
           <ul>
             {warnings.map((w, i) => (
               <li key={i}>
-                <button type="button" className="sys-error-link" onClick={() => setTab(w.tab)}>
+                <button type="button" className="sys-error-link" onClick={() => { setAdvanced(false); setTab(w.tab); }}>
                   {TABS.find((t) => t.id === w.tab).label}
                 </button>{" "}
                 {w.text}
@@ -320,6 +325,9 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
           </ul>
         </div>
       )}
+      {advanced && <AdvancedEditor draft={draft} setDraft={setDraft} scope={scope} />}
+      {!advanced && (
+        <>
       <div className="segmented sys-tabs" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
@@ -1113,6 +1121,8 @@ export default function SystemEditorPage({ onBeforeSwitch }) {
         </div>
         <Preview draft={draft} />
       </div>
+        </>
+      )}
       <div className="sys-save">
         <span className="muted" role="status">
           {dirty ? "Há mudanças não salvas" : "Tudo salvo"}
